@@ -64,7 +64,7 @@ O = owner, A = accountant, P = platform admin.
 | PUT | /invoices/{id} | invoice:edit | O A |
 | POST | /invoices/{id}/verify | invoice:verify | O A |
 | POST | /invoices/{id}/reject | invoice:reject | O A |
-| POST | /invoices/{id}/reprocess | invoice:upload | O A |
+| POST | /invoices/{id}/reprocess | invoice:upload (also for abandoned `processing` jobs) | O A |
 | DELETE | /invoices/{id} | invoice:delete | O |
 | GET | /vendors · /vendors/{id} | vendor:read | O A |
 | PUT | /vendors/{id} | vendor:update | O A |
@@ -112,6 +112,14 @@ POST /api/invoices/{id}/verify  {"version":1}
 ```
 If extraction **failed** (e.g. a scanned invoice with neither Gemini nor Tesseract available), the user can
 `POST /reprocess` later or enter the data with `PUT` — the invoice then moves to `review_required` with method `manual`.
+
+**Interrupted processing.** If the server stops while an invoice is being processed, the job is treated as
+*abandoned* once it started more than `PROCESSING_STALE_MS` ago (default 15 minutes). From then on:
+- `POST /reprocess` accepts it (before that it returns `409 CONFLICT` "still being processed");
+- the recovery job (at server start, every 10 minutes, and in `POST /admin/jobs/run`) marks it `failed` with
+  `extraction.error` "Processing was interrupted…" and a `processing_failed` notification, so it can also be
+  edited manually, rejected or deleted. Invoices stuck in `uploaded` for that long are recovered the same way.
+- Recovery never calls the AI service by itself; retrying stays a user decision.
 
 ### 3. Payments
 ```http

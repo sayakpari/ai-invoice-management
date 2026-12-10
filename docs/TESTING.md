@@ -31,7 +31,7 @@ cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
 
 | Suite | Result |
 |---|---|
-| Backend (`node:test`) | **88 / 88 passed** |
+| Backend (`node:test`) | **100 / 100 passed** |
 | AI service (pytest) | **96 / 96 passed** (validation 17, extraction 21, OCR 12, chat 28, API 11, contract 7) |
 | Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** |
 | OpenAPI consistency (`docs:check`) | **49 / 49 operations match**, 269 `$ref`s resolved |
@@ -46,6 +46,7 @@ cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
 - `duplicates.test.js` — exact / identical-file / fuzzy scoring, workflow acknowledgement, never auto-deleted, no cross-business matching.
 - `reminders.test.js` — reminder stages, idempotency under re-runs and concurrent runs, paid invoices skipped, consent gating, retry with backoff, "skipped" when SMTP is not configured, notification API.
 - `chat.test.js` — exact DB figures, business-scoped facts passed to the answer step, unknown vendor, malicious plan fields stripped, keyword retrieval scoped by business, conversation history, template fallback, RAG chunking and local cosine retrieval.
+- `recovery.test.js` (12) — interrupted processing: stale `processing` retryable (with or without a start time), fresh one 409 with no AI call, recovery marks only stale `processing`/`uploaded` invoices failed and notifies the right business, cross-business retry 404, idempotent re-runs, verified/rejected/review/failed invoices untouched however old, concurrent retries run one extraction, late results and late failures from abandoned workers discarded (with and without a recovery run in between), stuck invoice deletable after recovery, scheduler includes recovery. Each fence was mutation-tested: removing it makes a test fail.
 - `unit.test.js` — paise parsing/formatting, GSTIN checksum, fuzzy matching, IST dates, data sanitisation, magic bytes, key stripping.
 
 The AI service is mocked in these tests; field-confidence fixtures use the real dotted-key format.

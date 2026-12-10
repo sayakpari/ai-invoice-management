@@ -12,6 +12,15 @@ async function main() {
   const models = require('./models');
   await Promise.all(Object.values(models).map((m) => m.syncIndexes().catch((e) => logger.warn('Index sync failed', { model: m.modelName, err: e.message }))));
 
+  // Jobs abandoned by a previous process (crash/restart) become retryable. Only jobs older than
+  // PROCESSING_STALE_MS are touched, so work still running on another instance is left alone.
+  try {
+    const { recovered } = await require('./services/invoiceService').recoverStaleProcessing();
+    if (recovered) logger.warn(`Recovered ${recovered} abandoned invoice processing job(s)`);
+  } catch (err) {
+    logger.error('Startup processing recovery failed', { err: err.message });
+  }
+
   const app = createApp();
   const server = app.listen(env.PORT, () => logger.info(`API listening on :${env.PORT}`, { env: env.NODE_ENV }));
   scheduler.start();

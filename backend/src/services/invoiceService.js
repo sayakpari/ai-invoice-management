@@ -26,6 +26,7 @@ const { fromWire, toWire, diffFields } = require('../utils/invoiceData');
 const { todayIST, parseDateOnly } = require('../utils/dates');
 const { escapeRegex } = require('../utils/fuzzy');
 const { formatINR } = require('../utils/money');
+const env = require('../config/env');
 
 // Background work runs in-process (fire-and-forget). Tests flip this to await it deterministically.
 const runtime = { inline: false };
@@ -148,15 +149,62 @@ async function upload(user, file, ctx) {
   return serializeSummary(fresh);
 }
 
-/** Run AI extraction + validation + duplicate detection. Safe to call concurrently (atomic claim). */
+// ------------------------------------------------------------------ abandoned-job detection
+//
+// Processing runs inside the API process. If that process dies mid-job, nothing is left to move the
+// invoice out of "processing". A "processing" status alone cannot tell a dead job from a live one
+// (another instance may be running it during a deploy), so a job is only considered ABANDONED when it
+// started longer ago than PROCESSING_STALE_MS — which config guarantees is longer than any live job can run.
+
+const staleCutoff = (staleMs = env.PROCESSING_STALE_MS, now = new Date()) => new Date(now.getTime() - staleMs);
+
+/** Conditions for a "processing" invoice whose job is abandoned (shared by the claim and isAbandoned). */
+const staleProcessingClauses = (cutoff) => [
+  // Started processing long ago and never finished.
+  { status: 'processing', 'extraction.startedAt': { $lt: cutoff } },
+  // Defensive: "processing" without a start time (cannot be produced by current code).
+  { status: 'processing', 'extraction.startedAt': null, updatedAt: { $lt: cutoff } },
+];
+
+/** Filter matching invoices whose processing job is abandoned. */
+function abandonedFilter(cutoff) {
+  return {
+    $or: [
+      ...staleProcessingClauses(cutoff),
+      // Stored, but processing never started (the claim normally happens immediately after upload).
+      { status: 'uploaded', createdAt: { $lt: cutoff } },
+    ],
+  };
+}
+
+const isAbandoned = (inv, cutoff = staleCutoff()) => (inv.status === 'processing'
+  && (inv.extraction?.startedAt ? inv.extraction.startedAt < cutoff : inv.updatedAt < cutoff));
+
+/**
+ * Run AI extraction + validation + duplicate detection.
+ *
+ * Concurrency safety:
+ *  - The claim is ONE atomic conditional update, so two callers can never both start a job.
+ *  - Each claim increments extraction.attempts (this job's "ticket") and the document version.
+ *    A worker that was declared abandoned but is in fact still alive ("zombie") therefore cannot
+ *    write its late result: its save fails the version check, and its failure write is
+ *    conditional on its own ticket.
+ */
 async function processInvoice(invoiceId) {
   const startedAt = new Date();
   const inv = await Invoice.findOneAndUpdate(
-    { _id: invoiceId, status: { $in: ['uploaded', 'failed', 'review_required'] } },
-    { $set: { status: 'processing', 'extraction.startedAt': startedAt, 'extraction.error': null }, $inc: { 'extraction.attempts': 1 } },
+    {
+      _id: invoiceId,
+      $or: [
+        { status: { $in: ['uploaded', 'failed', 'review_required'] } },
+        ...staleProcessingClauses(staleCutoff(undefined, startedAt)),
+      ],
+    },
+    { $set: { status: 'processing', 'extraction.startedAt': startedAt, 'extraction.error': null }, $inc: { 'extraction.attempts': 1, __v: 1 } },
     { new: true },
   );
-  if (!inv) return null; // already being processed, verified or rejected
+  if (!inv) return null; // a live job is already running, or the invoice is verified/rejected
+  const attempt = inv.extraction.attempts;
 
   try {
     if (!inv.document?.key || inv.document.purgedAt) throw new AppError(400, 'DOCUMENT_UNAVAILABLE', 'The original document is no longer stored');
@@ -194,12 +242,25 @@ async function processInvoice(invoiceId) {
     }
     return inv;
   } catch (err) {
+    if (err instanceof mongoose.Error.VersionError) {
+      // This job was declared abandoned and the invoice has moved on (recovered and/or retried).
+      logger.warn('Discarded result of an abandoned processing attempt', { invoiceId: String(invoiceId), attempt });
+      return null;
+    }
     const message = err instanceof AppError ? err.message : 'Unexpected processing error';
     logger.warn('Invoice processing failed', { invoiceId: String(invoiceId), err: err.message });
-    await Invoice.updateOne(
-      { _id: invoiceId },
-      { $set: { status: 'failed', 'extraction.error': message, 'extraction.processedAt': new Date(), 'extraction.durationMs': Date.now() - startedAt.getTime() } },
+    // Only the attempt that still owns the job may mark it failed.
+    const res = await Invoice.updateOne(
+      { _id: invoiceId, status: 'processing', 'extraction.attempts': attempt },
+      {
+        $set: { status: 'failed', 'extraction.error': message, 'extraction.processedAt': new Date(), 'extraction.durationMs': Date.now() - startedAt.getTime() },
+        $inc: { __v: 1 },
+      },
     );
+    if (res.modifiedCount === 0) {
+      logger.warn('Discarded failure of an abandoned processing attempt', { invoiceId: String(invoiceId), attempt });
+      return null;
+    }
     await notifications.create({
       businessId: inv.businessId, type: 'processing_failed', invoiceId: inv._id,
       title: 'Invoice processing failed',
@@ -209,9 +270,44 @@ async function processInvoice(invoiceId) {
   }
 }
 
+/**
+ * Mark abandoned jobs (see abandonedFilter) as failed so users can retry, edit manually or delete them.
+ * Runs at server start, periodically from the scheduler, and from POST /api/admin/jobs/run.
+ * It never calls the AI service itself: retrying is a user decision (AI calls may cost money).
+ * Each invoice is updated with the same condition atomically, so concurrent runs (or several API
+ * instances) recover — and notify — each invoice at most once.
+ */
+async function recoverStaleProcessing({ staleMs = env.PROCESSING_STALE_MS, now = new Date() } = {}) {
+  const filter = abandonedFilter(staleCutoff(staleMs, now));
+  const candidates = await Invoice.find(filter).select('_id businessId status document.originalName').limit(500).lean();
+  let recovered = 0;
+  for (const c of candidates) {
+    const neverStarted = c.status === 'uploaded';
+    const message = neverStarted
+      ? 'Processing did not start (the server restarted). Retry or enter the details manually.'
+      : 'Processing was interrupted (the server restarted or the job stopped responding). Retry or enter the details manually.';
+    const res = await Invoice.updateOne(
+      { _id: c._id, ...filter },
+      { $set: { status: 'failed', 'extraction.error': message, 'extraction.processedAt': now }, $inc: { __v: 1 } },
+    );
+    if (res.modifiedCount === 0) continue; // finished, retried or recovered by someone else meanwhile
+    recovered += 1;
+    logger.warn('Recovered abandoned invoice processing', { invoiceId: String(c._id), previousStatus: c.status });
+    await notifications.create({
+      businessId: c.businessId, type: 'processing_failed', invoiceId: c._id,
+      title: 'Invoice processing interrupted',
+      message: `${c.document?.originalName || 'An invoice'}: ${message}`,
+    });
+  }
+  return { recovered };
+}
+
 async function reprocess(user, id, ctx) {
   const inv = await findScoped(user.businessId, id);
-  if (!['failed', 'review_required', 'uploaded'].includes(inv.status)) {
+  if (inv.status === 'processing' && !isAbandoned(inv)) {
+    throw AppError.conflict('This invoice is still being processed. Try again in a few minutes.');
+  }
+  if (!['failed', 'review_required', 'uploaded', 'processing'].includes(inv.status)) {
     throw AppError.badRequest(`An invoice in status "${inv.status}" cannot be reprocessed`);
   }
   if (!inv.document?.key || inv.document.purgedAt) throw AppError.badRequest('The original document is no longer stored');
@@ -418,6 +514,6 @@ async function remove(user, id, ctx) {
 }
 
 module.exports = {
-  runtime, upload, processInvoice, reprocess, list, get, getDocument, update, verify, reject, remove,
+  runtime, upload, processInvoice, recoverStaleProcessing, reprocess, list, get, getDocument, update, verify, reject, remove,
   paymentStatusFor, isOverdue, serializeSummary, buildListFilter,
 };

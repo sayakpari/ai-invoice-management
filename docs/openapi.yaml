@@ -508,11 +508,15 @@ paths:
     post:
       tags: [Invoices]
       summary: Re-run AI extraction (retry)
-      description: 'Permission: invoice:upload. Allowed from failed, review_required or uploaded while the original document is still stored. Overwrites the previous extraction and corrections.'
+      description: |
+        Permission: invoice:upload. Allowed from failed, review_required or uploaded while the original document is still stored,
+        and from processing once the job is abandoned (started more than PROCESSING_STALE_MS ago, default 15 min).
+        Overwrites the previous extraction and corrections. Concurrent retries start at most one extraction.
       responses:
-        '202': { description: Processing restarted, content: { application/json: { schema: { $ref: '#/components/schemas/InvoiceSummary' } } } }
+        '202': { description: Processing restarted (or already restarted by a concurrent request), content: { application/json: { schema: { $ref: '#/components/schemas/InvoiceSummary' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'CONFLICT: the invoice is still being processed by a live job', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   # ------------------------------------------------------------------ vendors
   /vendors:
@@ -906,9 +910,9 @@ paths:
   /admin/jobs/run:
     post:
       tags: [Admin]
-      summary: Run the reminder and retention jobs now
+      summary: Run the background jobs now (processing recovery, reminders, retention)
       responses:
-        '200': { description: Job summary (counts of reminders created, emails sent/failed/skipped, documents purged), content: { application/json: { schema: { type: object } } } }
+        '200': { description: 'Job summary: reminder counts (created, emails sent/failed/skipped), retention {purged}, recovery {recovered}', content: { application/json: { schema: { type: object } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
 
 components:

@@ -44,6 +44,7 @@ accounting ledgers, bank integrations.
 | FR-2.2 | Store originals privately; serve only to authorised users of the same business | ✅ local storage · 🟡 Cloudinary |
 | FR-2.3 | Process in the background and show status (`uploaded` → `processing` → `review_required` / `failed`) | ✅ |
 | FR-2.4 | Retry failed processing; enter data manually after failure | ✅ |
+| FR-2.4a | Recover invoices whose processing was interrupted by a server restart, without disturbing live jobs | ✅ |
 | FR-2.5 | Search, filter (status, payment status, vendor, dates, amounts) and sort invoices with pagination | ✅ |
 | FR-2.6 | Optional retention period after which stored originals are deleted but data kept | ✅ |
 
@@ -121,7 +122,7 @@ accounting ledgers, bank integrations.
 | NFR-3 | Secrets only from environment variables; none committed | ✅ (scanned) |
 | NFR-4 | Works without paid AI services (degraded but honest) | ✅ |
 | NFR-5 | API documented in OpenAPI and checked against the code | ✅ |
-| NFR-6 | Automated tests for backend, AI service and the contract between them | ✅ 88 + 96 + 19 integration checks |
+| NFR-6 | Automated tests for backend, AI service and the contract between them | ✅ 100 + 96 + 19 integration checks |
 | NFR-7 | Extraction quality measured on 30–50 synthetic invoices | ⬜ (`AI_EVALUATION.md`) |
 | NFR-8 | Deployed on Vercel (frontend), Render (backend, AI service) and MongoDB Atlas | ⬜ (`DEPLOYMENT.md`) |
 | NFR-9 | Upload response within a few seconds; extraction asynchronous | ✅ design · performance not measured |

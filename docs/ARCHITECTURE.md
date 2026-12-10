@@ -39,7 +39,7 @@ cannot query another business's data, because it holds no credentials and no dat
 | Controllers | `src/controllers/` | Translate HTTP ↔ service calls; never touch raw input |
 | Services | `src/services/` | Business logic; every query includes `businessId` from the session |
 | Models | `src/models/` | Mongoose schemas and indexes (see `DATABASE.md`) |
-| Jobs | `src/jobs/` | `node-cron` scheduler (Asia/Kolkata), reminder and retention jobs; also runnable via `POST /api/admin/jobs/run` |
+| Jobs | `src/jobs/` | `node-cron` scheduler (Asia/Kolkata): processing recovery (every 10 min), reminders, email retry, retention; all also runnable via `POST /api/admin/jobs/run`. Recovery also runs once at server start |
 | Utils | `src/utils/` | Paise formatting, GSTIN checksum, fuzzy matching, IST dates, wire ↔ storage mapping |
 
 ## 3. Key flows
@@ -65,8 +65,11 @@ uploaded ──► processing ──► review_required ──verify──► ve
                 │  ▲            │      ▲
                 ▼  └─reprocess──┤      └─ edit of a failed invoice (manual entry)
               failed ◄──────────┘
+                ▲
+   abandoned processing / never-started upload (older than PROCESSING_STALE_MS) ── recovery job
 uploaded / failed / review_required ──reject──► rejected
 ```
+A *stale* `processing` invoice can also be claimed directly by `reprocess` (see 3.5).
 Only **verified** invoices count in payments, analytics, reminders, vendor totals and the assistant.
 `paymentStatus` (`unpaid`/`partially_paid`/`paid`) is stored; `overdue` is computed at query time
 (`dueDate < today IST` and not paid) so it can never be stale.
@@ -89,7 +92,33 @@ POST /api/ai/chat {message}
 ```
 See `AI_DESIGN.md` for the planner, prompts and grounding rules.
 
-### 3.5 Reminders
+### 3.5 Recovery of interrupted processing
+**Why it is needed.** Extraction runs as a background promise inside the API process. Only that promise moves an
+invoice out of `processing`; if the process dies (restart, crash, deploy), the invoice would stay `processing`
+forever — and `reprocess`, `PUT`, `reject` and `DELETE` all refuse that status.
+
+**How abandoned jobs are recognised.** Not by status alone: during a deploy another instance may still be running the
+job. A job is abandoned when `extraction.startedAt` is older than `PROCESSING_STALE_MS` (default 15 min). Startup
+refuses a value below `2 × AI_SERVICE_TIMEOUT_MS + 60 s`, because a live job makes at most two AI calls (extract,
+validate), each bounded by that timeout. `uploaded` invoices older than the threshold are also abandoned — the claim
+normally happens immediately after upload.
+
+**What happens to them.**
+| Path | Behaviour |
+|---|---|
+| `recoverStaleProcessing` (startup, every 10 min, admin job run) | Atomically sets `failed` + explanatory `extraction.error` + one `processing_failed` notification for the invoice's own business. Never calls the AI. |
+| `POST /invoices/{id}/reprocess` | Accepts a stale `processing` invoice; a fresh one gets `409` |
+| Atomic claim in `processInvoice` | `uploaded`/`failed`/`review_required`, or `processing` that is stale → `processing`. One conditional update, so concurrent retries start one job |
+
+**Fencing against late ("zombie") workers.** A job declared abandoned might actually still be alive and finish
+later. Every claim increments `extraction.attempts` (the job's ticket) and the document version (`__v`):
+- the success write is a version-checked `save()` (`optimisticConcurrency`), so a zombie's result is rejected and discarded;
+- the failure write only applies if the invoice is still `processing` **with the same ticket**, so a zombie cannot
+  mark a newer attempt `failed` or send a false notification.
+
+Tests: `backend/tests/recovery.test.js` (12), including mutation checks showing each fence is required.
+
+### 3.6 Reminders
 Daily at `REMINDER_CRON` (default 09:00 Asia/Kolkata): for verified, unpaid invoices create notifications for
 due-in-3-days, due-in-1-day, due-today and overdue (once). A unique `{businessId, dedupeKey}` index makes this
 idempotent across re-runs and overlapping runs. Email is queued only if SMTP is configured **and** the business
@@ -107,8 +136,9 @@ enabled reminder emails **and** the user opted in; failures retry with exponenti
 ## 5. Known architectural limitations
 | Limitation | Effect | Possible fix (not implemented) |
 |---|---|---|
-| Background processing is in-process (fire-and-forget promise) | If the API restarts during extraction, the invoice stays in `processing`; `reprocess` does not accept that status, so it is stuck | Job queue (e.g. BullMQ/Agenda) or a startup sweep that resets stale `processing` invoices to `failed` |
+| Background processing is in-process (fire-and-forget promise) | An interrupted job is detected only after `PROCESSING_STALE_MS` (default 15 min); until then the invoice shows `processing`. Recovery marks it `failed` — it is not retried automatically | Durable job queue, if automatic retry or faster detection is needed |
 | Scheduler runs inside the API process | On hosts that sleep idle instances (free tiers) the 09:00 job may not run | External cron calling the job endpoint, or an always-on instance |
 | Polling for processing status | Extra requests from the UI | Server-sent events / WebSocket |
 | `local` storage driver writes to the server disk | Lost on hosts with ephemeral disks | Use `STORAGE_DRIVER=cloudinary` in production |
+| Recovery requires a server start, the scheduler (`ENABLE_SCHEDULER=true`) or a user retry | With the scheduler disabled and no restart, an abandoned invoice stays `processing` until someone retries it (allowed once stale) | Keep the scheduler on |
 | Single API instance assumed for the in-memory job lock | Two instances could run jobs concurrently (still safe thanks to dedupe keys, but duplicated work) | Distributed lock |

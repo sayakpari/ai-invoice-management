@@ -26,6 +26,8 @@ const schema = z.object({
   AI_SERVICE_URL: z.string().default('http://localhost:8000'),
   AI_SERVICE_KEY: z.string().optional(),
   AI_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
+  // An invoice still "processing" after this long is treated as abandoned (e.g. the server restarted mid-job).
+  PROCESSING_STALE_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
 
   STORAGE_DRIVER: z.enum(['local', 'cloudinary']).default('local'),
   LOCAL_STORAGE_DIR: z.string().default(path.resolve(__dirname, '../../storage')),
@@ -71,6 +73,15 @@ if (env.NODE_ENV === 'production') {
     console.error('JWT_SECRET must be at least 32 characters in production');
     process.exit(1);
   }
+}
+
+// A live job makes at most two AI calls (extract + validate), each bounded by AI_SERVICE_TIMEOUT_MS.
+// The stale threshold must exceed that, or a slow-but-alive job could be declared abandoned.
+const minStaleMs = 2 * env.AI_SERVICE_TIMEOUT_MS + 60 * 1000;
+if (env.PROCESSING_STALE_MS < minStaleMs) {
+  // eslint-disable-next-line no-console
+  console.error(`PROCESSING_STALE_MS must be at least 2 x AI_SERVICE_TIMEOUT_MS + 60000 (= ${minStaleMs})`);
+  process.exit(1);
 }
 
 // Development/test default secret: obviously non-production, never used when NODE_ENV=production.

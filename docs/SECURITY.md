@@ -112,7 +112,7 @@ global and per-route rate limits, `TRUST_PROXY` for correct client IPs behind Re
 | `/api/docs` and `/api/openapi.json` are public | Contain the API description only, no data; can be disabled in production if preferred |
 | Dependency vulnerability audit (`npm audit`, `pip-audit`) | Not yet run |
 | Real-provider security behaviour (Cloudinary private assets, Atlas network access, SMTP TLS) | Untested until accounts exist |
-| In-process jobs | A stuck `processing` invoice after a crash is an availability issue (see `ARCHITECTURE.md`) |
+| In-process jobs | Interrupted processing is recovered after `PROCESSING_STALE_MS` (fixed; see `ARCHITECTURE.md` §3.5); recovery is a system job that writes notifications only to each invoice's own business |
 | Dev default `JWT_SECRET` | Used only when `NODE_ENV` is not production; production refuses to start without a strong secret |
 
 ## Reporting

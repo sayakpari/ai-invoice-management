@@ -7,7 +7,8 @@ Only work that was actually run and verified is marked complete.
 
 | Area | State | Evidence |
 |---|---|---|
-| Backend API (Node/Express/Mongoose) | Complete for current scope | 88/88 `node:test` tests passing |
+| Backend API (Node/Express/Mongoose) | Complete for current scope | 100/100 `node:test` tests passing |
+| Interrupted-processing recovery | Fixed | 12 regression tests (mutation-checked); real `server.js` startup recovery verified |
 | AI service (Python/FastAPI) | Complete (Phase 4, audited) | 96/96 pytest tests passing |
 | Backend ↔ AI service integration | Verified without an LLM key | 19/19 real HTTP integration checks (`npm run test:integration`) |
 | Vision LLM (Gemini) path | **Code complete, NOT run against the real API** | No `GEMINI_API_KEY` available; tested only with a fake provider |
@@ -93,8 +94,41 @@ Small non-functional code changes made while documenting:
 - Creating `docs/openapi.yaml` activates the existing Swagger UI mount in `src/app.js` (no code change).
 
 Gap found and documented (not fixed — application behaviour unchanged): background extraction runs in-process, so a
-server restart mid-extraction leaves the invoice in `processing`, a status `reprocess` does not accept
+server restart mid-extraction leaves the invoice in `processing`, a status `reprocess` does not accept *(fixed in the next milestone)*
 (`ARCHITECTURE.md` §5). Candidate fix for a later phase: a startup sweep resetting stale `processing` invoices to `failed`.
+
+### Fix: recovery of interrupted invoice processing ✅ (2026-12-10)
+**Root cause.** Processing runs as an in-process background promise; only that promise moves an invoice out of
+`processing`. A restart/crash mid-job left the invoice stuck, and every exit (`reprocess`, `PUT`, `reject`, `DELETE`)
+refused the `processing` status — the invoice could not even be deleted.
+
+**Fix (no new infrastructure).**
+- `PROCESSING_STALE_MS` (default 15 min; startup refuses values below `2 × AI_SERVICE_TIMEOUT_MS + 60 s`): a job is
+  abandoned only when `extraction.startedAt` is older than this — never by status alone, so live jobs on another
+  instance during a deploy are left alone.
+- `invoiceService.recoverStaleProcessing`: atomically marks abandoned `processing` (and never-started `uploaded`) invoices
+  `failed` with an explanation and one notification; runs at server start, every 10 minutes (scheduler) and in
+  `POST /admin/jobs/run`. Never calls the AI automatically.
+- `reprocess` accepts stale `processing` invoices; fresh ones get `409`. The atomic claim also accepts stale jobs.
+- Fencing: each claim bumps `extraction.attempts` and `__v`; late results from abandoned workers fail the version check,
+  and late failures only apply to the same attempt — so a "zombie" can never overwrite or fail a newer attempt.
+
+| Verification | Result |
+|---|---|
+| New regression tests written first, run against the old code | 10 / 10 failed (e.g. reprocess of a stuck invoice → 400) |
+| Same tests after the fix (+2 added during mutation testing and diff review) | 12 / 12 passed |
+| Mutation: remove the claim's version bump | "direct retry … fences out the zombie" fails → the bump is required (this test was added because the first suite did not catch it) |
+| Mutation: make the failure write unconditional | "late FAILURE from a zombie" fails |
+| Diff review found: `reprocess` treated a `processing` invoice without a start time as abandoned but the claim did not (retry would return 202 and do nothing) | Both now share one rule; new test fails on the inconsistent version |
+| Full backend suite | 100 / 100 (88 existing + 12 new; no existing test changed) |
+| Real `server.js` start with a pre-seeded stuck invoice | Stale `processing` → `failed` + 1 notification; fresh `processing` and old `verified` untouched |
+| Config guard | `PROCESSING_STALE_MS=60000` → startup refused (exit 1) |
+| Real backend ↔ AI-service integration | 19 / 19 |
+| OpenAPI vs. routes | 49 / 49 |
+
+**Remaining limitations.** Detection takes up to `PROCESSING_STALE_MS` (plus up to 10 min until the next sweep, unless the
+user retries or the server restarts); recovered invoices are not retried automatically; with the scheduler disabled,
+recovery happens only at startup or on user retry.
 
 ## Documentation coverage (required by the project brief)
 | Document | Status |
@@ -114,7 +148,7 @@ server restart mid-extraction leaves the invoice in `processing`, a status `repr
 
 ## Pending work (in order)
 1. **Phase 7/8/9 UI + Frontend** — React/Vite app: auth pages, dashboard, invoice list/upload/review (side-by-side document + fields), vendors, payments, AI assistant, notifications, settings, team, admin.
-2. **Before or with the frontend** — fix the stuck-`processing` gap; decide token storage (see `SECURITY.md` §10); run `npm audit` / `pip-audit`.
+2. **Before or with the frontend** — decide token storage (see `SECURITY.md` §10); run `npm audit` / `pip-audit`.
 3. **AI evaluation** — generate 30–50 synthetic invoices (digital, scanned, photographed, blurry, multiple layouts and GST treatments) with ground truth; measure field accuracy, timing, failure rate and cost. Real vision-LLM numbers require a `GEMINI_API_KEY` from the owner.
 4. **Phase 10** — frontend tests, full security pass.
 5. **Phase 11** — deployment (needs the owner's Vercel, Render, Atlas, Cloudinary and SMTP accounts; free tiers have limits — to be confirmed with the owner before enabling anything paid).

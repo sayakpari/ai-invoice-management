@@ -42,7 +42,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Status
 | Component | Implemented | Tested | Notes |
 |---|---|---|---|
-| Backend REST API (49 operations) | ✅ | ✅ 88 automated tests | Against in-memory MongoDB |
+| Backend REST API (49 operations) | ✅ | ✅ 100 automated tests | Against in-memory MongoDB |
 | Python AI service | ✅ | ✅ 96 automated tests | Gemini replaced by a fake provider in tests |
 | Backend ↔ AI service over HTTP | ✅ | ✅ 19/19 real integration checks | Without an LLM key (rule-based paths) |
 | Swagger UI (`/api/docs`) | ✅ | ✅ served from `docs/openapi.yaml`; spec checked against routes | |
@@ -132,6 +132,7 @@ All variables are documented in [`backend/.env.example`](backend/.env.example) a
 |---|---|---|---|
 | `MONGODB_URI` | backend | yes | MongoDB connection string |
 | `JWT_SECRET` | backend | production (≥ 32 chars) | Signs login tokens; a dev-only default is used otherwise |
+| `PROCESSING_STALE_MS` | backend | no (15 min) | When an interrupted processing job counts as abandoned and becomes retryable |
 | `AI_SERVICE_URL` | backend | no (default `http://localhost:8000`) | Where the AI service runs |
 | `AI_SERVICE_KEY` / `INTERNAL_API_KEY` | both | production | Same shared secret on both sides |
 | `CORS_ORIGINS` | backend | production | Comma-separated allowed browser origins |
@@ -147,7 +148,7 @@ Gemini or Tesseract (otherwise they fail with a clear message and can be entered
 
 ## Testing
 ```powershell
-cd backend;    npm test                      # 88 tests
+cd backend;    npm test                      # 100 tests
 cd ai-service; uv run python -m pytest -q    # 96 tests (use "python -m pytest"; pytest.exe may be blocked by Windows App Control)
 cd backend;    npm run docs:check            # openapi.yaml vs. real Express routes
 ```
@@ -157,7 +158,7 @@ cd ai-service; $env:INTERNAL_API_KEY='<k>'; uv run python -m uvicorn main:app --
 cd backend;    $env:AI_SERVICE_KEY='<k>';  npm run test:integration   # 19 checks
 ```
 
-Latest results (2026-12-10): backend **88/88**, AI service **96/96**, integration **19/19**, OpenAPI check **49/49 operations**.
+Latest results (2026-12-10): backend **100/100**, AI service **96/96**, integration **19/19**, OpenAPI check **49/49 operations**.
 
 ## Documentation
 | Document | Contents |
