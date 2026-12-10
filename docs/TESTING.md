@@ -8,14 +8,30 @@ All numbers below come from actual runs on 2026-12-10. Re-run the commands to re
 |---|---|---|
 | Backend | `cd backend && npm test` | Node 20+ (downloads a MongoDB binary on first run via mongodb-memory-server) |
 | AI service | `cd ai-service && uv run python -m pytest -q` | uv (Python 3.12). On Windows use `python -m pytest`; the `pytest.exe` shim may be blocked by Application Control |
-| Integration (real HTTP, no mocks) | terminal 1: `cd ai-service && INTERNAL_API_KEY=<k> uv run python -m uvicorn main:app --port 8000`  ·  terminal 2: `cd backend && AI_SERVICE_KEY=<k> npm run test:integration` | both services; any random `<k>` used on both sides |
+| Integration (real HTTP, no mocks) | see below | both services running; any random key `<k>` used on both sides |
+
+### Integration commands
+Bash / Git Bash:
+```bash
+# terminal 1
+cd ai-service && INTERNAL_API_KEY=<k> uv run python -m uvicorn main:app --port 8000
+# terminal 2
+cd backend && AI_SERVICE_KEY=<k> npm run test:integration
+```
+PowerShell:
+```powershell
+# terminal 1
+cd ai-service; $env:INTERNAL_API_KEY='<k>'; uv run python -m uvicorn main:app --port 8000
+# terminal 2
+cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
+```
 
 ## Results
 
 | Suite | Result |
 |---|---|
 | Backend (`node:test`) | **88 / 88 passed** |
-| AI service (pytest) | **84 / 84 passed** |
+| AI service (pytest) | **96 / 96 passed** (validation 17, extraction 21, OCR 12, chat 28, API 11, contract 7) |
 | Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** |
 
 ## What is covered
@@ -35,6 +51,7 @@ The AI service is mocked in these tests; field-confidence fixtures use the real 
 ### AI service (`ai-service/tests/`)
 - `test_validation.py` (17) — includes the spec example (₹10,000 + ₹900 + ₹900 vs ₹12,000 → ₹200 arithmetic error), rounding tolerance, round-off line, CGST≠SGST, intra/inter-state treatment, mixed tax types, line-item and mixed-rate checks, invalid/mismatched GSTINs, missing fields, nil-tax and unregistered-supplier explanations, discount-after-tax, disclaimer wording.
 - `test_extraction.py` (21) — LLM path with exact rupee→paise conversion, image handling, missing fields stay null, uncertainty from the model and from checksum/arithmetic checks, invalid dates dropped, blurry-image low confidence, non-invoice rejection, LLM failure fallback (PDF) vs clear error (image), schema-violating model output, prompt-injection clause, rule parser on a real PDF, scanned PDF without OCR, non-invoice text, corrupt/unsupported files, alternative labels, no invented totals, day-first dates.
+- `test_ocr.py` (12) — OCR fallback wiring with the Tesseract engine stubbed (see *OCR status* below): availability detection (PATH and configured binary), real PDF rasterisation with pypdfium2, real image preprocessing and EXIF rotation, scanned PDF → OCR routing, photo (PNG/JPEG) → OCR routing, text layer preferred over OCR, unreadable scans and non-invoice OCR text rejected with clear codes, Tesseract called with the expected language/page-segmentation settings.
 - `test_chat.py` (28) — rule planner on all eight example questions from the spec plus lookups/help/off-topic, date and amount parsing, fuzzy vendor matching, LLM plan validation (extra fields dropped, invalid intent → rules), grounded answers accepted, **four kinds of ungrounded answers rejected**, empty results never sent to the LLM, outage fallback, document-fence escaping.
 - `test_api.py` (11) — internal-key auth, response shapes, error format, size limit, 422 on malformed input, 503 for embeddings without a provider, production refuses to run without a key.
 - `test_contract.py` (7) — reads the backend source and checks field names, intents, plan keys, validation-issue shape/enums, extraction methods and endpoint paths. Verified to fail when a backend intent is renamed.
@@ -45,11 +62,24 @@ Real Express app + in-memory MongoDB + real ai-service over HTTP, using the synt
 ₹200 mismatch on edit, verify, partial payment, chat outstanding answer with the exact figure and source,
 document search, unknown-vendor "not found".
 
+Also checked by hand against the live service: a scanned (image-only) PDF returns `HTTP 422 NO_EXTRACTOR`
+with a message naming the two ways to enable it (GEMINI_API_KEY or Tesseract); the backend stores the invoice
+as *failed* and the user can retry or enter the data manually.
+
+## OCR status (Tesseract)
+| Question | Answer |
+|---|---|
+| Is Tesseract installed on the dev machine? | **No** — not on PATH, not in `C:Program FilesTesseract-OCR`, not listed by winget (checked 2026-12-10). `/health` reports `ocrAvailable: false`. |
+| What is verified? | Everything except the OCR engine itself: detection, rasterisation, preprocessing, routing, parsing of OCR text, error handling (12 tests, engine stubbed). |
+| What is NOT verified? | Real character recognition quality on scanned/photographed invoices. |
+| Behaviour today | Scanned PDFs and photos need `GEMINI_API_KEY` or Tesseract; otherwise they fail with a clear, actionable message. Digital PDFs work via the text layer. |
+| To enable | Install Tesseract (Windows: UB-Mannheim build; Linux/Render: `apt-get install tesseract-ocr`), put it on PATH or set `TESSERACT_CMD`, restart the AI service, confirm `/health` → `ocrAvailable: true`. |
+
 ## Not yet tested (and why)
 | Item | Reason |
 |---|---|
 | Real Gemini extraction / planning / answers / embeddings | No API key available; covered by a fake provider only |
-| Tesseract OCR | Not installed on the dev machine |
+| Real Tesseract OCR recognition | Not installed on the dev machine (wiring verified with a stub — see *OCR status*) |
 | Atlas `$vectorSearch` | Requires an Atlas cluster with the vector index |
 | Real SMTP delivery, Cloudinary storage | No provider credentials |
 | Frontend | Not built yet |

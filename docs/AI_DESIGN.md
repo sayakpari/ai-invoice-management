@@ -33,7 +33,7 @@ reads the backend's JavaScript source and fails if field names or enums drift ap
 |---|---|---|---|
 | 1 | `llm_vision` — Gemini reads the original PDF/image | `GEMINI_API_KEY` set | 0.85 unless the model reports lower |
 | 2 | `pdf_text` — rule parser on the PDF text layer | no LLM, or LLM failed, and the PDF has text | ≤ 0.6 |
-| 3 | `ocr` — Tesseract + rule parser | scanned PDF / image, Tesseract installed | ≤ 0.6 |
+| 3 | `ocr` — Tesseract + rule parser (greyscale, upscale to ~1800 px, autocontrast, sharpen; `--psm 6`) | scanned PDF (rasterised at 2× with pypdfium2) / image, Tesseract installed | ≤ 0.6 |
 | — | clear error (`NO_EXTRACTOR`, `UNREADABLE`, `NOT_AN_INVOICE`, …) | nothing applicable | — |
 
 Images are EXIF-rotated and capped at 2048 px before being sent. PDFs are sent as-is (Gemini reads PDFs natively).
@@ -121,7 +121,10 @@ is no fake embedding fallback. Atlas index definition for `invoicechunks`:
   wrapper's behaviour (including schema-violation handling).
 - The rule-based parser handles common labelled layouts; tables with unusual column orders or
   multi-line item descriptions will not be parsed into line items.
-- OCR quality depends on Tesseract and image quality; it has not been run on this machine.
+- **Tesseract is not installed on the development machine**, so real OCR recognition has never run. The OCR
+  fallback's wiring (detection, rasterisation, preprocessing, routing, parsing, errors) is verified with the
+  engine stubbed (`tests/test_ocr.py`). Without Tesseract or a Gemini key, scanned PDFs and photos fail with
+  `NO_EXTRACTOR` and the user can enter data manually. `/health` reports `ocrAvailable`.
 - Model names and pricing are configuration (`GEMINI_MODEL`, optional price variables) because they change;
   cost per invoice is reported only when prices are configured.
 - Extraction accuracy has not been measured yet; see `AI_EVALUATION.md` (pending).
