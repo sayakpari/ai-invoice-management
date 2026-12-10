@@ -9,6 +9,7 @@ All numbers below come from actual runs on 2026-12-10. Re-run the commands to re
 | Backend | `cd backend && npm test` | Node 20+ (downloads a MongoDB binary on first run via mongodb-memory-server) |
 | AI service | `cd ai-service && uv run python -m pytest -q` | uv (Python 3.12). On Windows use `python -m pytest`; the `pytest.exe` shim may be blocked by Application Control |
 | Integration (real HTTP, no mocks) | see below | both services running; any random key `<k>` used on both sides |
+| OpenAPI vs. routes | `cd backend && npm run docs:check` | nothing (offline) |
 
 ### Integration commands
 Bash / Git Bash:
@@ -33,6 +34,7 @@ cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
 | Backend (`node:test`) | **88 / 88 passed** |
 | AI service (pytest) | **96 / 96 passed** (validation 17, extraction 21, OCR 12, chat 28, API 11, contract 7) |
 | Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** |
+| OpenAPI consistency (`docs:check`) | **49 / 49 operations match**, 269 `$ref`s resolved |
 
 ## What is covered
 

@@ -4,7 +4,8 @@ const env = require('../config/env');
 
 /**
  * Removes keys that start with "$" or contain "." from user input (recursively).
- * Combined with mongoose `sanitizeFilter` and zod validation this blocks operator injection.
+ * Combined with zod validation (primitive types only) this blocks operator injection.
+ * (mongoose `sanitizeFilter` is intentionally not enabled; see config/db.js.)
  * Express 5 makes req.query a getter, so we sanitise body and params in place only;
  * query values are validated by zod before use.
  */

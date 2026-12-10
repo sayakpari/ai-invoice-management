@@ -15,7 +15,8 @@ Only work that was actually run and verified is marked complete.
 | Embeddings / Atlas Vector Search | **Code complete, NOT run against real services** | Needs `GEMINI_API_KEY` and an Atlas cluster; keyword fallback verified |
 | Email reminders | Logic verified with a stubbed transport | No SMTP provider configured |
 | Frontend (React/Vite) | Not started | — |
-| Docs | 3 of 11 required documents written (see table below) | — |
+| Docs | All 11 required documents written; OpenAPI spec checked against code | `npm run docs:check`: 49/49 operations; 0 broken doc links |
+| API docs (Swagger UI) | Served at `/api/docs` | Verified with the real `npm start` path against a temporary MongoDB |
 | AI evaluation dataset (30–50 invoices) | Not started | — |
 | Deployment (Vercel / Render / Atlas) | Not started | — |
 
@@ -72,24 +73,48 @@ start against it. Real-provider paths (Gemini, Tesseract, Atlas vectors, SMTP, C
 until the owner supplies credentials / installs Tesseract — the frontend must surface their "not configured"
 states (e.g. failed scans, keyword-search notice) rather than assume they work.
 
+### Documentation phase ✅ (2026-12-10)
+Written from the code (routes, zod validators, serializers, models, middleware, env config), not from memory.
+
+| Check | Result |
+|---|---|
+| OpenAPI spec vs. Express routes (`npm run docs:check`, new) | 49 documented operations = 49 registered routes; 269 `$ref`s resolve; checker verified to fail when a path is renamed |
+| OpenAPI YAML syntax | The checker caught one real error (unquoted description containing `: `) — fixed |
+| Official OpenAPI validator | **Not run** — `openapi-spec-validator` would have to be downloaded and that download was blocked in this environment; the custom checker covers structure, refs and route parity but not every OpenAPI schema rule |
+| Swagger UI | Real `npm start` (server.js) against a temporary MongoDB: `/health` ok, `/api/docs` 200, `/api/openapi.json` served, registration 201 |
+| Relative links across README + 10 docs | 0 broken |
+| Backend tests after the changes | 88 / 88 |
+| AI-service tests | 96 / 96 |
+
+Small non-functional code changes made while documenting:
+- `backend/package.json`: removed the `seed:demo` script (it pointed to `scripts/seedDemo.js`, which never existed); added `docs:check`.
+- `backend/scripts/check-openapi.js`: new spec/route consistency checker.
+- `backend/src/middleware/security.js`: corrected a comment that claimed Mongoose `sanitizeFilter` was enabled (it is intentionally not; see `config/db.js`).
+- Creating `docs/openapi.yaml` activates the existing Swagger UI mount in `src/app.js` (no code change).
+
+Gap found and documented (not fixed — application behaviour unchanged): background extraction runs in-process, so a
+server restart mid-extraction leaves the invoice in `processing`, a status `reprocess` does not accept
+(`ARCHITECTURE.md` §5). Candidate fix for a later phase: a startup sweep resetting stale `processing` invoices to `failed`.
+
 ## Documentation coverage (required by the project brief)
 | Document | Status |
 |---|---|
+| `README.md` | ✅ Overview, status table, PowerShell + bash setup, configuration, tests |
+| `docs/SRS.md` | ✅ Requirements with Tested / Implemented-untested / Planned status |
+| `docs/ARCHITECTURE.md` | ✅ Services, flows, state machine, conventions, known limitations |
+| `docs/DATABASE.md` | ✅ 10 collections, fields, indexes, lifecycle, Atlas vector index |
+| `docs/API.md` | ✅ Conventions, error codes, permissions per endpoint, workflows, internal AI-service API |
+| `docs/openapi.yaml` | ✅ OpenAPI 3.1, 49 operations, checked against routes |
+| `docs/SECURITY.md` | ✅ Controls with test status, RBAC matrix, known gaps |
+| `docs/DEPLOYMENT.md` | ✅ Plan only — **nothing deployed**; marked unverified |
+| `docs/AI_EVALUATION.md` | ✅ Plan only — **no results measured**; states so explicitly |
+| `docs/AI_DESIGN.md` | ✅ Current |
+| `docs/TESTING.md` | ✅ Current |
 | `docs/DEVELOPMENT_LOG.md` | ✅ Current |
-| `docs/AI_DESIGN.md` | ✅ Current (extraction, validation, hybrid RAG, OCR, limitations) |
-| `docs/TESTING.md` | ✅ Current (commands, exact results, OCR status, untested items) |
-| `README.md` | ❌ Missing — next documentation task |
-| `docs/SRS.md` | ❌ Missing |
-| `docs/ARCHITECTURE.md` | ❌ Missing (architecture is summarised in AI_DESIGN.md for now) |
-| `docs/DATABASE.md` | ❌ Missing (schemas are documented inline in `backend/src/models`) |
-| `docs/API.md` + `docs/openapi.yaml` | ❌ Missing — Swagger UI at `/api/docs` is only mounted once `openapi.yaml` exists |
-| `docs/SECURITY.md` | ❌ Missing (RBAC matrix lives in `backend/src/middleware/permissions.js`) |
-| `docs/DEPLOYMENT.md` | ❌ Missing (Phase 11) |
-| `docs/AI_EVALUATION.md` | ❌ Missing (needs the evaluation dataset and, for real numbers, a Gemini key) |
 
 ## Pending work (in order)
 1. **Phase 7/8/9 UI + Frontend** — React/Vite app: auth pages, dashboard, invoice list/upload/review (side-by-side document + fields), vendors, payments, AI assistant, notifications, settings, team, admin.
-2. **Remaining docs** — README, SRS, ARCHITECTURE, DATABASE, API (+ `docs/openapi.yaml` for Swagger UI), SECURITY, DEPLOYMENT (see coverage table).
+2. **Before or with the frontend** — fix the stuck-`processing` gap; decide token storage (see `SECURITY.md` §10); run `npm audit` / `pip-audit`.
 3. **AI evaluation** — generate 30–50 synthetic invoices (digital, scanned, photographed, blurry, multiple layouts and GST treatments) with ground truth; measure field accuracy, timing, failure rate and cost. Real vision-LLM numbers require a `GEMINI_API_KEY` from the owner.
 4. **Phase 10** — frontend tests, full security pass.
 5. **Phase 11** — deployment (needs the owner's Vercel, Render, Atlas, Cloudinary and SMTP accounts; free tiers have limits — to be confirmed with the owner before enabling anything paid).

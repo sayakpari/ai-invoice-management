@@ -1,0 +1,114 @@
+# Architecture
+
+Describes the code as it exists on 2026-12-10. The frontend is planned, not built.
+
+## 1. System overview
+```
+                         ┌───────────────────────────── Node.js backend (backend/) ─────────────────────────────┐
+ Browser (React,  ─JWT─► │ helmet · CORS allowlist · JSON 1 MB · input sanitising · rate limits                  │
+ planned)                │ routes → validate (zod) → authenticate → requireBusiness → requirePermission          │
+                         │ controllers (thin) → services (business logic) → Mongoose models                      │
+                         │ jobs: reminders (cron 09:00 IST), email retry (every 30 min), document retention       │
+                         └───────┬───────────────────────┬──────────────────────────────┬───────────────────────┘
+                                 │                       │                              │ HTTP + X-Internal-Key
+                        MongoDB (Atlas in prod)   Storage: local disk |          Python AI service (ai-service/)
+                        10 collections            Cloudinary private assets      FastAPI, stateless, no DB access
+                                                                                 /v1/extract /v1/validate /v1/embed
+                                                                                 /v1/chat/plan /v1/chat/answer
+                                                                                        │ (optional)
+                                                                                 Google Gemini API · Tesseract
+```
+
+### Why two services?
+| Concern | Node.js backend | Python AI service |
+|---|---|---|
+| Owns | Users, businesses, permissions, all data, files, jobs | Nothing persistent |
+| Good at | I/O-heavy REST API, MongoDB, auth | PDF/image processing, OCR, Pydantic schemas for LLM output, Decimal arithmetic |
+| Sees business ids | Yes — derives them from the session | **Never** — receives only the document or the already-scoped facts |
+| Failure impact | Core app down | Uploads fail with a retry option; chat returns 503; GST validation shows "unavailable" |
+
+Keeping the AI service stateless is a security decision: even a successful prompt injection in the AI service
+cannot query another business's data, because it holds no credentials and no data.
+
+## 2. Backend layers
+| Layer | Location | Responsibility |
+|---|---|---|
+| Config | `src/config/env.js` | One zod-validated config object; fails fast in production if `MONGODB_URI`, `JWT_SECRET` (≥32 chars) or `AI_SERVICE_KEY` is missing |
+| Middleware | `src/middleware/` | `security.js` (strip `$`/`.` keys, rate limiters), `auth.js` (JWT + DB reload of the user), `permissions.js` (RBAC matrix), `validate.js` (zod → `req.valid`), `upload.js` (multer in memory + magic-byte sniffing), `errorHandler.js` (uniform error JSON) |
+| Routes | `src/routes/index.js` | The only place routes are declared — 49 operations (see `docs/openapi.yaml`) |
+| Controllers | `src/controllers/` | Translate HTTP ↔ service calls; never touch raw input |
+| Services | `src/services/` | Business logic; every query includes `businessId` from the session |
+| Models | `src/models/` | Mongoose schemas and indexes (see `DATABASE.md`) |
+| Jobs | `src/jobs/` | `node-cron` scheduler (Asia/Kolkata), reminder and retention jobs; also runnable via `POST /api/admin/jobs/run` |
+| Utils | `src/utils/` | Paise formatting, GSTIN checksum, fuzzy matching, IST dates, wire ↔ storage mapping |
+
+## 3. Key flows
+
+### 3.1 Invoice upload and processing
+```
+POST /api/invoices/upload (multipart "file")
+  1. multer (memory, ≤ MAX_UPLOAD_MB) → extension/MIME allowlist → magic-byte sniff must match
+  2. storage.save → { provider, key }   (file never stored in MongoDB)
+  3. Invoice{status: uploaded, document:{sha256,...}} → 201 response immediately
+  4. background: atomic claim → status: processing
+        → aiClient.extract (multipart to /v1/extract)
+        → store extraction.raw (immutable) + data (editable copy), confidence, uncertain fields
+        → aiClient.validate (/v1/validate) → validation.status/issues   (failure ⇒ "unavailable")
+        → duplicateService.findDuplicates
+        → status: review_required        (any error ⇒ status: failed + notification)
+  5. client polls GET /api/invoices/:id
+```
+
+### 3.2 Invoice state machine
+```
+uploaded ──► processing ──► review_required ──verify──► verified
+                │  ▲            │      ▲
+                ▼  └─reprocess──┤      └─ edit of a failed invoice (manual entry)
+              failed ◄──────────┘
+uploaded / failed / review_required ──reject──► rejected
+```
+Only **verified** invoices count in payments, analytics, reminders, vendor totals and the assistant.
+`paymentStatus` (`unpaid`/`partially_paid`/`paid`) is stored; `overdue` is computed at query time
+(`dueDate < today IST` and not paid) so it can never be stale.
+
+### 3.3 Payments (concurrency)
+One conditional `findOneAndUpdate` with `$expr: amountPaid + amount ≤ grandTotal` and an aggregation-pipeline
+update that recomputes `paymentStatus`. Two simultaneous payments cannot over-pay; the loser gets `OVERPAYMENT`.
+If inserting the `Payment` document fails afterwards, the increment is compensated. Tested with 10 concurrent requests.
+
+### 3.4 Assistant (hybrid RAG)
+```
+POST /api/ai/chat {message}
+  1. load this user's conversation history and this business's vendor names
+  2. /v1/chat/plan  → {intent, filters...}   (LLM or deterministic rules; no business id field exists)
+  3. backend re-validates the plan with its own zod schema (unknown keys dropped)
+  4. executePlan: MongoDB aggregations filtered by session businessId  → facts (exact paise)
+       document_search → ragService: atlas $vectorSearch | local cosine | $text keyword (all pre-filtered by businessId)
+  5. /v1/chat/answer → phrased answer; grounding check rejects unknown numbers → template fallback
+  6. store user + assistant messages with plan, facts and sources
+```
+See `AI_DESIGN.md` for the planner, prompts and grounding rules.
+
+### 3.5 Reminders
+Daily at `REMINDER_CRON` (default 09:00 Asia/Kolkata): for verified, unpaid invoices create notifications for
+due-in-3-days, due-in-1-day, due-today and overdue (once). A unique `{businessId, dedupeKey}` index makes this
+idempotent across re-runs and overlapping runs. Email is queued only if SMTP is configured **and** the business
+enabled reminder emails **and** the user opted in; failures retry with exponential backoff, max 3 attempts.
+
+## 4. Cross-cutting conventions
+- **Money:** integer paise everywhere (MongoDB, API, AI-service wire format). Python converts printed rupees with
+  `Decimal` half-up rounding; JavaScript never does floating-point money arithmetic on stored values.
+- **Dates:** calendar dates stored at UTC midnight; "today" is computed in IST (`utils/dates.js`).
+- **Errors:** backend `{"error":{code,message,details?}}`; AI service `{"detail":{code,message}}`, mapped by `aiClient.js`
+  (unreachable/timeout → 503 `AI_SERVICE_UNAVAILABLE`, AI 5xx → 502, AI 4xx → 422 with the AI service's code).
+- **Contract drift protection:** `ai-service/tests/test_contract.py` reads the backend's JavaScript source and fails
+  if field names, intents or enums diverge; `npm run docs:check` fails if `openapi.yaml` and Express routes diverge.
+
+## 5. Known architectural limitations
+| Limitation | Effect | Possible fix (not implemented) |
+|---|---|---|
+| Background processing is in-process (fire-and-forget promise) | If the API restarts during extraction, the invoice stays in `processing`; `reprocess` does not accept that status, so it is stuck | Job queue (e.g. BullMQ/Agenda) or a startup sweep that resets stale `processing` invoices to `failed` |
+| Scheduler runs inside the API process | On hosts that sleep idle instances (free tiers) the 09:00 job may not run | External cron calling the job endpoint, or an always-on instance |
+| Polling for processing status | Extra requests from the UI | Server-sent events / WebSocket |
+| `local` storage driver writes to the server disk | Lost on hosts with ephemeral disks | Use `STORAGE_DRIVER=cloudinary` in production |
+| Single API instance assumed for the in-memory job lock | Two instances could run jobs concurrently (still safe thanks to dedupe keys, but duplicated work) | Distributed lock |

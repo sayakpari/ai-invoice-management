@@ -1,0 +1,95 @@
+# Deployment
+
+> **Status: planned — nothing has been deployed yet.** This guide describes the intended setup based on the
+> code's configuration. Each step must be verified when it is first carried out (Phase 11). Hosting providers
+> change their free tiers, limits and prices; check current terms before creating anything, and do not enable a
+> paid plan without deciding to.
+
+## Target topology
+| Part | Host | Notes |
+|---|---|---|
+| Frontend (React/Vite) | Vercel | Not built yet |
+| Backend API | Render — Node web service | Root `backend/`, start `npm start` |
+| AI service | Render — Python web service | Root `ai-service/` |
+| Database | MongoDB Atlas | Also hosts the vector search index |
+| Documents | Cloudinary (private authenticated assets) | Render instance disks are ephemeral — `local` storage would lose files |
+| Email | Any SMTP provider (Brevo, Resend, SendGrid, …) | Optional |
+| LLM | Google Gemini API | Optional; may be billed |
+
+## 1. MongoDB Atlas
+1. Create a project and a cluster; create a database user with a strong generated password.
+2. Network access: allow the backend's outbound addresses (Render's documentation lists them per region), or
+   `0.0.0.0/0` only if you accept the risk and rely on the strong password.
+3. Copy the driver connection string → `MONGODB_URI` (include a database name, e.g. `/ai_invoice`).
+4. Indexes are created by the backend at start-up (`syncIndexes`).
+5. After the first verified invoice exists, create the **Atlas Vector Search** index on `invoicechunks`
+   (definition in `DATABASE.md`), named like `ATLAS_VECTOR_INDEX`, then set `VECTOR_SEARCH_MODE=atlas`.
+
+## 2. AI service on Render
+| Setting | Value |
+|---|---|
+| Root directory | `ai-service` |
+| Build command | `pip install uv && uv sync --frozen --no-dev` |
+| Start command | `uv run --no-dev uvicorn main:app --host 0.0.0.0 --port $PORT` |
+| Health check path | `/health` |
+| Environment | `ENVIRONMENT=production`, `INTERNAL_API_KEY=<random 32+ bytes>`, optional `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_EMBEDDING_MODEL` |
+
+Tesseract is a system package. A native Python service may not allow installing it; a Docker-based service
+(`apt-get install -y tesseract-ocr`) would be needed. **Not verified.** Without Tesseract and Gemini, scanned
+invoices fail with `NO_EXTRACTOR` and can be entered manually.
+
+## 3. Backend on Render
+| Setting | Value |
+|---|---|
+| Root directory | `backend` |
+| Build command | `npm ci --omit=dev` |
+| Start command | `npm start` |
+| Health check path | `/health` |
+
+Environment variables (production refuses to start without the first three):
+```
+NODE_ENV=production
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>/ai_invoice?retryWrites=true&w=majority
+JWT_SECRET=<random, at least 32 characters>
+AI_SERVICE_KEY=<same value as INTERNAL_API_KEY>
+AI_SERVICE_URL=https://<ai-service>.onrender.com
+CORS_ORIGINS=https://<frontend>.vercel.app
+FRONTEND_URL=https://<frontend>.vercel.app
+TRUST_PROXY=true
+STORAGE_DRIVER=cloudinary
+CLOUDINARY_CLOUD_NAME=...   CLOUDINARY_API_KEY=...   CLOUDINARY_API_SECRET=...
+VECTOR_SEARCH_MODE=local     # switch to atlas after creating the index
+SMTP_HOST=... SMTP_PORT=587 SMTP_USER=... SMTP_PASS=... EMAIL_FROM="AI Invoice Intelligence <no-reply@your-domain>"
+ENABLE_SCHEDULER=true
+```
+`docs/openapi.yaml` must be present in the deployed tree for `/api/docs` (the Render root directory `backend`
+still clones the whole repository, so `../docs` exists — verify on first deploy).
+
+Create the platform admin once from a Render shell: `ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run create-admin`.
+
+**Scheduling caveat:** jobs run inside the API process. If the instance sleeps when idle, the daily reminder job
+can be missed. Options: an always-on instance, or an external scheduler that wakes the service and calls
+`POST /api/admin/jobs/run` with an admin token (store that token as a secret in the scheduler).
+
+## 4. Frontend on Vercel (after it is built)
+Root directory `frontend`, build `npm run build`, output `dist`, environment `VITE_API_URL=https://<backend>.onrender.com/api`.
+Add the Vercel URL to `CORS_ORIGINS` and `FRONTEND_URL` on the backend.
+
+## 5. Post-deployment checklist
+- [ ] `GET https://<ai-service>/health` → `status: ok`; check `llmConfigured` and `ocrAvailable`
+- [ ] `GET https://<backend>/health` → `db: connected`
+- [ ] `POST /v1/validate` on the AI service **without** the key → 401
+- [ ] Register, upload the synthetic `backend/tests/fixtures/sample-invoice.pdf`, verify, pay, ask the assistant
+- [ ] Document download works and the Cloudinary asset is not publicly reachable by URL
+- [ ] Password reset email arrives (if SMTP configured)
+- [ ] `/admin/health` shows the AI service reachable and the expected integrations
+- [ ] Repeat the integration check (`npm run test:integration`) pointing `AI_SERVICE_URL` at the deployed AI service
+- [ ] No secrets in build logs
+
+## 6. Local production-like run (PowerShell)
+```powershell
+# AI service
+cd ai-service; $env:ENVIRONMENT='production'; $env:INTERNAL_API_KEY='<k>'; uv run python -m uvicorn main:app --port 8000
+# Backend (needs a reachable MongoDB)
+cd backend; $env:NODE_ENV='production'; $env:MONGODB_URI='<uri>'; $env:JWT_SECRET='<32+ chars>'; $env:AI_SERVICE_KEY='<k>'; npm start
+```

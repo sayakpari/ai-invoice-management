@@ -1,5 +1,7 @@
 # AI Design
 
+Related: [ARCHITECTURE.md](ARCHITECTURE.md) (service boundary, flows) · [API.md](API.md) (internal AI-service endpoints) · [AI_EVALUATION.md](AI_EVALUATION.md) (planned measurements, no results yet).
+
 How the platform uses AI for invoice extraction and the conversational assistant — and, just as
 importantly, where it deliberately does **not** use AI.
 
