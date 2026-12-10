@@ -3,13 +3,14 @@ import { Menu } from 'lucide-react';
 import { findNavItem } from '../../config/navigation';
 import Button from '../ui/Button';
 import BackendStatus from './BackendStatus';
+import AccountMenu from './AccountMenu';
 
 /**
  * Top bar: menu button (small screens only), current section name, backend status.
  * Props:
  *   onMenuClick (function) — opens the mobile navigation (state lives in AppLayout)
  *   menuOpen    (boolean)  — for aria-expanded, so screen readers know the menu state
- * The account menu (name, logout) is added with authentication in the next milestone.
+ * AccountMenu shows the signed-in user and the Log out button.
  */
 export default function Topbar({ onMenuClick, menuOpen }) {
   const { pathname } = useLocation();
@@ -31,6 +32,8 @@ export default function Topbar({ onMenuClick, menuOpen }) {
       <p className="truncate text-sm font-medium text-slate-500">{section}</p>
       <div className="ml-auto flex items-center gap-3">
         <BackendStatus />
+        <div className="h-6 w-px bg-slate-200" aria-hidden="true" />
+        <AccountMenu />
       </div>
     </header>
   );

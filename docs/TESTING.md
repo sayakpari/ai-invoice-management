@@ -35,7 +35,7 @@ cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
 | Backend (`node:test`) | **100 / 100 passed** |
 | AI service (pytest) | **96 / 96 passed** (validation 17, extraction 21, OCR 12, chat 28, API 11, contract 7) |
 | Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** |
-| Frontend (Vitest + React Testing Library) | **19 / 19 passed**; production build OK; real-browser check 17 / 17 |
+| Frontend (Vitest + React Testing Library) | **47 / 47 passed**; production build OK; real-browser checks: shell 17 / 17, authentication 20 / 20 |
 | OpenAPI consistency (`docs:check`) | **49 / 49 operations match**, 269 `$ref`s resolved |
 
 ## What is covered
@@ -64,6 +64,19 @@ The AI service is mocked in these tests; field-confidence fixtures use the real 
 ### Frontend (`frontend/src/**/*.test.*`)
 - `App.test.jsx` (15) — sidebar lists every section and marks the current one (`aria-current`), navigation changes page/URL/active item, unbuilt sections say so and list their real endpoints, 404 page with working link, mobile menu (open, focus moves to close button, Escape, backdrop, X, closes after choosing a link), keyboard access (skip link → focusable `<main>`, Tab order through the sidebar + Enter, every button has an accessible name, Tab trapped inside the open drawer, focus returns to the menu button and page scrolling is restored on close), backend status checking / online / database unavailable / offline and click-to-recheck.
   The three focus tests were confirmed to fail against the previous `MobileNav`/`AppLayout` (they catch the missing behaviour).
+- `auth/auth.test.jsx` (28, **mocked backend**) — protected routes redirect to /login and return to the requested page
+  (incl. query string); public routes redirect signed-in users; safe redirect paths; login success (exact request body,
+  no token on the login request, token in memory + sessionStorage, nothing in localStorage, no password stored), wrong
+  password, client validation, loading state, 429 and network errors, show/hide password; registration success (only
+  contract fields, GSTIN normalised, empty GSTIN omitted), client rules, backend 400 `details` mapped to fields, 409;
+  session restore after refresh (loading state, `GET /auth/me` with the Bearer token), expired/revoked token, backend
+  unreachable (app not shown, retry, sign out); logout (server revocation call, both copies cleared, works when the
+  backend is down); 401 on any authenticated request ends the session; 401 for a request without the current token
+  and 403/500 do not; tokenStorage unit tests.
+  The backend is replaced by `src/test/fakeBackend.js` plugged in as the Axios adapter, so the real interceptors, token
+  storage, provider, guards and pages run. Mutation checks (2026-12-10): removing the "request carried the current
+  token" condition, writing to localStorage, or showing the app while the session is unverified each make tests fail.
+- `App.test.jsx` now renders the shell as a signed-in user (session restored from sessionStorage).
 - `api/client.test.js` (4) — error normalisation of the backend's `{"error":{code,message,details}}` format, non-JSON errors, timeouts vs. network failures; `/api` base URL.
 
 The `/health` call is replaced by a test double in these unit tests. The real wiring is checked in a real browser:
@@ -83,6 +96,19 @@ real backend (temporary MongoDB) on :5000 + Vite on :5173 → `/health` and `/ap
 through the proxy; deep link `/invoices` served; screenshots at 1366 px and a true 390 px viewport (headless Edge) showed the
 intended desktop and mobile layouts. jsdom does not apply CSS, so the production CSS was checked for the custom utilities
 (`w-sidebar`, `h-topbar`, `bg-brand-*`, …).
+
+**Real-browser authentication check (2026-12-10, 20 / 20, REAL backend).** Real backend + temporary in-memory MongoDB,
+Vite dev server, headless Edge via the DevTools protocol, synthetic account `demo.owner.<timestamp>@example.com`:
+signed-out `/invoices` → `/login`; register link; mismatched confirmation caught client-side; **real backend rejects a
+GSTIN with a bad checksum** and the message appears under the field; registration succeeds and lands on the remembered
+`/invoices` with "Demo Owner / Demo Traders · Owner"; only `aii.accessToken` in sessionStorage, localStorage empty, no
+password stored; refresh keeps the session (real `GET /auth/me`); 7/7 sidebar links; signed-in `/login` → `/`; logout
+→ "You have signed out.", storage cleared, **old token rejected by the real backend (401)**, protected page redirects;
+wrong password → real "Invalid email or password"; show/hide password; login returns to the remembered `/payments`;
+token revoked from "another device" (direct `POST /api/auth/logout`) + refresh → back to login with an explanation;
+390 px layout with initials + Log out, no horizontal scroll; backend stopped + refresh → "We couldn't confirm your
+session" and the app is not shown. Console: only the four deliberate failed requests (400 register, 401 login,
+401 me, 502 me). The script is a local helper outside the repository.
 
 ### Integration (`backend/scripts/integration-check.js`)
 Real Express app + in-memory MongoDB + real ai-service over HTTP, using the synthetic fixture

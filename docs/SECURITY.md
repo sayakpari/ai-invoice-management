@@ -106,7 +106,7 @@ global and per-route rate limits, `TRUST_PROXY` for correct client IPs behind Re
 ## 10. Known gaps and open items
 | Item | Status |
 |---|---|
-| Frontend token storage (localStorage vs. httpOnly cookie) and app CSP | Decide in the frontend phase; bearer tokens in localStorage are exposed to any XSS |
+| Frontend app CSP | Token storage is decided (memory + sessionStorage, never localStorage — see [AUTHENTICATION.md](AUTHENTICATION.md)); a token in JavaScript-readable storage can still be stolen by XSS, so a Content-Security-Policy should be set by the hosting at deployment. httpOnly cookies would remove that risk but need backend changes (future option). |
 | No MFA, no per-account lockout (only IP rate limiting) | Not implemented |
 | No malware scanning of uploads | Not implemented; files are never executed or served from a public origin |
 | `/api/docs` and `/api/openapi.json` are public | Contain the API description only, no data; can be disabled in production if preferred |

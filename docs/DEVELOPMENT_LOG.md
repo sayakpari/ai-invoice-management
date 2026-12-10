@@ -15,7 +15,7 @@ Only work that was actually run and verified is marked complete.
 | Tesseract OCR fallback | **Wiring verified; real OCR NOT run** | Tesseract is **not installed** on the dev machine; 12 tests run everything except the OCR engine (stubbed). Live service returns a clear `NO_EXTRACTOR` error for scans |
 | Embeddings / Atlas Vector Search | **Code complete, NOT run against real services** | Needs `GEMINI_API_KEY` and an Atlas cluster; keyword fallback verified |
 | Email reminders | Logic verified with a stubbed transport | No SMTP provider configured |
-| Frontend (React/Vite) | Milestone 1 done: application shell | 19/19 Vitest tests; build OK; real-browser check 17/17 (navigation, drawer, keyboard, all health states from the real backend, no console errors) |
+| Frontend (React/Vite) | Milestone 2 done: authentication (milestone 1: shell) | 47/47 Vitest tests; build OK; real-browser auth check 20/20 against the real backend. Milestone 1: | 19/19 Vitest tests; build OK; real-browser check 17/17 (navigation, drawer, keyboard, all health states from the real backend, no console errors) |
 | Docs | All 11 required documents written; OpenAPI spec checked against code | `npm run docs:check`: 49/49 operations; 0 broken doc links |
 | API docs (Swagger UI) | Served at `/api/docs` | Verified with the real `npm start` path against a temporary MongoDB |
 | AI evaluation dataset (30–50 invoices) | Not started | — |
@@ -162,6 +162,35 @@ Not built yet (deliberately): login/registration, auth state, any feature page.
 - Real-browser check 17/17 (see TESTING.md), including "Database unavailable" and "Server offline" produced by really
   stopping the database and then the backend.
 
+### Frontend milestone 2 — authentication ✅ (2026-12-10)
+Backend inspected first (routes, controller, service, JWT middleware, Zod schemas, User model, tests, OpenAPI). The
+existing contract covered everything; **no backend code changed**. Details and flows: [AUTHENTICATION.md](AUTHENTICATION.md).
+
+Built: `tokenStorage` (memory + sessionStorage, never localStorage), Axios request/response interceptors, `api/auth.js`,
+`AuthProvider` + `useAuth`, `RequireAuth` / `PublicOnlyRoute` with safe return-to-destination, login and registration
+pages (client rules copied from the backend's Zod schemas, backend field errors mapped under fields, loading states,
+show/hide password), account area with real user/business/role and Log out, "Checking your session…" and
+"We couldn't confirm your session" screens.
+
+Decisions:
+- Logout calls the existing `POST /auth/logout` ("log out everywhere") so a copied token stops working; local sign-out
+  happens even if that call fails. Trade-off: the user's other sessions end too.
+- A 401 ends the session only if the request carried the current token (a wrong password or a slow request from an
+  older session must not sign the user out). Found by a mutation test that initially survived; test added.
+- Backend unreachable during session restore → user is not treated as signed in and the token is kept for a retry.
+- No refresh token (the backend has none): sessions last up to `JWT_EXPIRES_IN` (1 day).
+
+Issues found and fixed during the work: focus on the first invalid field did not happen while inputs were still
+disabled (moved into an effect); my browser script raced page reloads and used two wrong selectors (script fixes,
+not app bugs — confirmed with screenshots); outage message reworded from "status 502" to plain language.
+
+| Check | Result |
+|---|---|
+| Frontend tests | 47 / 47 (28 new auth tests; shell tests now run signed in) |
+| Backend tests (unchanged code) | 100 / 100 |
+| Build | OK (JS 132 kB gzip, CSS 5 kB gzip) |
+| Real-browser auth check against the real backend | 20 / 20 in one clean run |
+
 ## Documentation coverage (required by the project brief)
 | Document | Status |
 |---|---|
@@ -179,7 +208,7 @@ Not built yet (deliberately): login/registration, auth state, any feature page.
 | `docs/DEVELOPMENT_LOG.md` | ✅ Current |
 
 ## Pending work (in order)
-1. **Frontend milestones** — next: login/registration + auth state (milestone 2); then dashboard, invoice list/upload/review (side-by-side document + fields), vendors, payments, AI assistant, notifications, settings, team, admin.
+1. **Frontend milestones** — next: dashboard (milestone 3); then invoice list/upload/review (side-by-side document + fields), vendors, payments, AI assistant, notifications, settings, team, admin.
 2. **Before or with the frontend** — decide token storage (see `SECURITY.md` §10); run `npm audit` / `pip-audit`.
 3. **AI evaluation** — generate 30–50 synthetic invoices (digital, scanned, photographed, blurry, multiple layouts and GST treatments) with ground truth; measure field accuracy, timing, failure rate and cost. Real vision-LLM numbers require a `GEMINI_API_KEY` from the owner.
 4. **Phase 10** — frontend tests, full security pass.

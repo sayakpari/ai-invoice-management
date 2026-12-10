@@ -5,7 +5,7 @@ data, check GST arithmetic and compliance indicators, review and approve, track 
 questions such as *"How much do I owe Sharma Traders?"* — answered with exact figures from the database.
 
 > **Status (2026-12-10):** backend API and Python AI service are built and tested; the React frontend has its
-> application shell (layout, navigation, routing, backend status) — feature pages are not built yet. Several external integrations (Gemini, Tesseract OCR, Atlas Vector Search, Cloudinary, SMTP) are
+> application shell and sign-in (registration, login, session restore, logout) — feature pages are not built yet. Several external integrations (Gemini, Tesseract OCR, Atlas Vector Search, Cloudinary, SMTP) are
 > implemented but **not yet verified against the real services** — see [Status](#status).
 
 ## Contents
@@ -51,7 +51,9 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Atlas Vector Search | ✅ | ❌ | Needs an Atlas cluster + vector index; local cosine and keyword modes are tested |
 | Cloudinary storage | ✅ | ❌ | Local disk storage is tested |
 | SMTP email | ✅ | ⚠️ with a stubbed transport | No SMTP provider configured |
-| React frontend — shell (routing, layout, navigation) | ✅ | ✅ 19 automated tests + real-browser check | Feature pages, login and auth are next |
+| React frontend — shell (routing, layout, navigation) | ✅ | ✅ automated tests + real-browser check | — |
+| React frontend — registration, login, logout, session restore | ✅ | ✅ 28 automated tests (mocked backend) + 20-step real-browser check against the real backend | Token in memory + sessionStorage — see [AUTHENTICATION](docs/AUTHENTICATION.md) |
+| React frontend — dashboard and feature pages | ❌ planned | — | Next milestones |
 | AI accuracy evaluation | ❌ planned | — | [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) |
 | Deployment | ❌ planned | — | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 
@@ -101,7 +103,8 @@ npm run dev
 cd frontend
 npm run dev
 ```
-Open http://localhost:5173. The badge in the top bar shows whether the backend is reachable.
+Open http://localhost:5173 and create an account on the registration page (use made-up details — the database is yours).
+The badge in the top bar shows whether the backend is reachable.
 The frontend needs no `.env` in development; see `frontend/.env.example` (no secrets may ever go there).
 Check: `Invoke-RestMethod http://localhost:8000/health` and `Invoke-RestMethod http://localhost:5000/health`.
 API documentation: http://localhost:5000/api/docs
@@ -158,7 +161,7 @@ Gemini or Tesseract (otherwise they fail with a clear message and can be entered
 cd backend;    npm test                      # 100 tests
 cd ai-service; uv run python -m pytest -q    # 96 tests (use "python -m pytest"; pytest.exe may be blocked by Windows App Control)
 cd backend;    npm run docs:check            # openapi.yaml vs. real Express routes
-cd frontend;   npm test                      # 19 tests (Vitest + React Testing Library)
+cd frontend;   npm test                      # 47 tests (Vitest + React Testing Library)
 cd frontend;   npm run build                 # production build into frontend/dist
 ```
 Real end-to-end check (both services running, same key on both sides) — see [docs/TESTING.md](docs/TESTING.md):
@@ -167,7 +170,7 @@ cd ai-service; $env:INTERNAL_API_KEY='<k>'; uv run python -m uvicorn main:app --
 cd backend;    $env:AI_SERVICE_KEY='<k>';  npm run test:integration   # 19 checks
 ```
 
-Latest results (2026-12-10): backend **100/100**, AI service **96/96**, frontend **19/19**, integration **19/19**, OpenAPI check **49/49 operations**.
+Latest results (2026-12-10): backend **100/100**, AI service **96/96**, frontend **47/47**, integration **19/19**, OpenAPI check **49/49 operations**.
 
 ## Documentation
 | Document | Contents |
@@ -175,6 +178,7 @@ Latest results (2026-12-10): backend **100/100**, AI service **96/96**, frontend
 | [SRS](docs/SRS.md) | Requirements with implementation / test status |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | Services, request flows, state machine, design decisions |
 | [DATABASE](docs/DATABASE.md) | Collections, fields, indexes, money and date conventions |
+| [AUTHENTICATION](docs/AUTHENTICATION.md) | Login/registration contract, token storage decision, flows, XSS limitation |
 | [API](docs/API.md) · [openapi.yaml](docs/openapi.yaml) | Endpoints, permissions, errors, workflows; internal AI-service API |
 | [AI_DESIGN](docs/AI_DESIGN.md) | Extraction, GST engine, hybrid RAG, prompts, grounding |
 | [SECURITY](docs/SECURITY.md) | Threat model, controls, RBAC matrix, known gaps |

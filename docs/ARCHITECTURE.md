@@ -141,9 +141,10 @@ enabled reminder emails **and** the user opted in; failures retry with exponenti
 | `src/layouts/AppLayout.jsx` | Sidebar + top bar + `<Outlet/>` (where the current page renders); owns the mobile-menu state |
 | `src/components/layout/` | `Sidebar`, `MobileNav` (drawer, only rendered when open), `NavList` (shared links), `Topbar`, `BackendStatus`, `Brand` |
 | `src/components/ui/` | Design-system pieces: `Button` (+ `buttonClasses` for links), `PageHeader`, `EmptyState` |
+| `src/auth/` | `tokenStorage` (memory + sessionStorage), `AuthProvider` + `useAuth`, `RequireAuth` / `PublicOnlyRoute`, safe redirects, form rules — see [AUTHENTICATION.md](AUTHENTICATION.md) |
 | `src/hooks/` | `useBackendStatus` (polls `/health` every 60 s, cancels stale requests) |
-| `src/pages/` | `PlannedPage` (honest "not built yet" screen listing the real endpoints), `NotFoundPage`, `RouteErrorPage` |
-| `src/routes.jsx`, `src/main.jsx` | Route table (shared with tests) and the browser entry point |
+| `src/pages/` | `PlannedPage` (honest "not built yet" screen listing the real endpoints), `NotFoundPage`, `RouteErrorPage`, `auth/LoginPage`, `auth/RegisterPage` |
+| `src/routes.jsx`, `src/App.jsx`, `src/main.jsx` | Route table (public `/login` `/register`; everything else behind `RequireAuth`), `AuthProvider` around the router, browser entry point |
 
 Development: Vite on :5173 proxies `/api` and `/health` to the backend on :5000, so the browser sees one origin (no CORS).
 Production: `VITE_API_BASE_URL` = backend origin. `VITE_*` values are public — no secrets.
