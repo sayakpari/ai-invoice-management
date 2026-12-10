@@ -96,7 +96,84 @@ describe('mobile navigation', () => {
   });
 });
 
+describe('keyboard and screen-reader access', () => {
+  test('first Tab reaches "Skip to content", which targets a focusable <main>', async () => {
+    const { user } = renderAt('/');
+    await user.tab();
+    const skip = screen.getByRole('link', { name: 'Skip to content' });
+    expect(skip).toHaveFocus();
+    expect(skip).toHaveAttribute('href', '#main-content');
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
+    expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1');
+    await screen.findByText('Server online');
+  });
+
+  test('sidebar links are reachable with Tab in order and Enter opens them', async () => {
+    const { router, user } = renderAt('/');
+    await user.tab(); // skip link
+    for (const item of NAV_ITEMS) {
+      await user.tab();
+      expect(within(desktopNav()).getByRole('link', { name: item.label })).toHaveFocus();
+    }
+    // Focus is now on the last link (Settings): activate it with the keyboard.
+    await user.keyboard('{Enter}');
+    expect(router.state.location.pathname).toBe('/settings');
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    await screen.findByText('Server online');
+  });
+
+  test('every button has an accessible name (icon-only buttons use aria-label)', async () => {
+    const { user } = renderAt('/');
+    await screen.findByText('Server online');
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    for (const b of screen.getAllByRole('button')) {
+      expect(b).toHaveAccessibleName();
+    }
+  });
+
+  test('mobile drawer traps Tab inside itself', async () => {
+    const { user } = renderAt('/');
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    const dialog = screen.getByRole('dialog');
+    const close = within(dialog).getByRole('button', { name: 'Close navigation menu' });
+    const lastLink = within(dialog).getByRole('link', { name: NAV_ITEMS.at(-1).label });
+    expect(close).toHaveFocus();
+
+    await user.tab({ shift: true }); // backwards from the first element wraps to the last
+    expect(lastLink).toHaveFocus();
+    await user.tab(); // forwards from the last element wraps to the first
+    expect(close).toHaveFocus();
+    await screen.findByText('Server online');
+  });
+
+  test('closing the drawer returns focus to the menu button and restores page scrolling', async () => {
+    const { user } = renderAt('/');
+    const menuButton = screen.getByRole('button', { name: 'Open navigation menu' });
+
+    await user.click(menuButton);
+    expect(document.body.style.overflow).toBe('hidden');
+    await user.keyboard('{Escape}');
+    expect(menuButton).toHaveFocus();
+    expect(document.body.style.overflow).toBe('');
+
+    await user.click(menuButton);
+    await user.click(screen.getByRole('button', { name: 'Close navigation menu' }));
+    expect(menuButton).toHaveFocus();
+    expect(document.body.style.overflow).toBe('');
+    await screen.findByText('Server online');
+  });
+});
+
 describe('backend status indicator (GET /health)', () => {
+  test('shows "checking" while the first request is still in flight', async () => {
+    let answer;
+    vi.mocked(getBackendHealth).mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    renderAt('/');
+    expect(screen.getByText('Checking server…')).toBeInTheDocument();
+    answer({ status: 'ok', db: 'connected' });
+    expect(await screen.findByText('Server online')).toBeInTheDocument();
+  });
+
   test.each([
     [{ status: 'ok', db: 'connected' }, 'Server online'],
     [{ status: 'degraded', db: 'disconnected' }, 'Database unavailable'],

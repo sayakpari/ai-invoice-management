@@ -15,7 +15,7 @@ Only work that was actually run and verified is marked complete.
 | Tesseract OCR fallback | **Wiring verified; real OCR NOT run** | Tesseract is **not installed** on the dev machine; 12 tests run everything except the OCR engine (stubbed). Live service returns a clear `NO_EXTRACTOR` error for scans |
 | Embeddings / Atlas Vector Search | **Code complete, NOT run against real services** | Needs `GEMINI_API_KEY` and an Atlas cluster; keyword fallback verified |
 | Email reminders | Logic verified with a stubbed transport | No SMTP provider configured |
-| Frontend (React/Vite) | Milestone 1 done: application shell | 13/13 Vitest tests; build OK; real backend reached through the dev proxy; desktop + 390 px screenshots checked |
+| Frontend (React/Vite) | Milestone 1 done: application shell | 19/19 Vitest tests; build OK; real-browser check 17/17 (navigation, drawer, keyboard, all health states from the real backend, no console errors) |
 | Docs | All 11 required documents written; OpenAPI spec checked against code | `npm run docs:check`: 49/49 operations; 0 broken doc links |
 | API docs (Swagger UI) | Served at `/api/docs` | Verified with the real `npm start` path against a temporary MongoDB |
 | AI evaluation dataset (30–50 invoices) | Not started | — |
@@ -144,12 +144,23 @@ Not built yet (deliberately): login/registration, auth state, any feature page.
 
 | Check | Result |
 |---|---|
-| `npm test` (frontend) | 13 / 13 |
+| `npm test` (frontend) | 13 / 13 (19 / 19 after the completion pass below) |
 | `npm run build` | OK (JS 391 kB / 127 kB gzip, CSS 18 kB) |
 | Generated CSS contains the custom utilities | yes |
 | Real backend through Vite proxy | `/health` → `{"status":"ok","db":"connected"}`; `/api/auth/me` → 401 JSON from the backend |
 | Visual check (headless Edge) | Desktop 1366 px and true 390 px viewport render as intended (a first 390 px screenshot looked clipped; that was the headless minimum window width — confirmed with an iframe) |
 | Backend / AI service / integration re-run first (Part A) | 100/100 · 96/96 · 19/19 · docs:check 49/49 · links 0 broken · startup recovery and 3 scheduler jobs verified |
+
+### Frontend milestone 1 — completion pass ✅ (2026-12-10)
+- Accessibility fixes found while reviewing: the mobile drawer (announced as a modal dialog) now keeps Tab inside itself,
+  returns focus to the menu button when it closes, and stops the page behind from scrolling; `<main>` got `tabIndex=-1`
+  so "Skip to content" actually moves keyboard focus.
+- 6 new tests (19 total): "checking" health state, skip link, Tab order + Enter through the sidebar, accessible names on all
+  buttons, drawer focus trap, focus return + scroll restore. The 3 focus tests fail on the previous code (verified).
+- React Router 8.5.4: all 8 APIs used (`createBrowserRouter`, `createMemoryRouter`, `Link`, `NavLink`, `Outlet`, `useLocation`,
+  `useRouteError` from `react-router`; `RouterProvider` from `react-router/dom`) confirmed exported by the installed package.
+- Real-browser check 17/17 (see TESTING.md), including "Database unavailable" and "Server offline" produced by really
+  stopping the database and then the backend.
 
 ## Documentation coverage (required by the project brief)
 | Document | Status |

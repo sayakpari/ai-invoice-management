@@ -35,7 +35,7 @@ cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
 | Backend (`node:test`) | **100 / 100 passed** |
 | AI service (pytest) | **96 / 96 passed** (validation 17, extraction 21, OCR 12, chat 28, API 11, contract 7) |
 | Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** |
-| Frontend (Vitest + React Testing Library) | **13 / 13 passed**; production build OK |
+| Frontend (Vitest + React Testing Library) | **19 / 19 passed**; production build OK; real-browser check 17 / 17 |
 | OpenAPI consistency (`docs:check`) | **49 / 49 operations match**, 269 `$ref`s resolved |
 
 ## What is covered
@@ -62,10 +62,23 @@ The AI service is mocked in these tests; field-confidence fixtures use the real 
 - `test_contract.py` (7) — reads the backend source and checks field names, intents, plan keys, validation-issue shape/enums, extraction methods and endpoint paths. Verified to fail when a backend intent is renamed.
 
 ### Frontend (`frontend/src/**/*.test.*`)
-- `App.test.jsx` (9) — sidebar lists every section and marks the current one (`aria-current`), navigation changes page/URL/active item, unbuilt sections say so and list their real endpoints, 404 page with working link, mobile menu (open, focus moves to close button, Escape, backdrop, X, closes after choosing a link), backend status online / database unavailable / offline and click-to-recheck.
+- `App.test.jsx` (15) — sidebar lists every section and marks the current one (`aria-current`), navigation changes page/URL/active item, unbuilt sections say so and list their real endpoints, 404 page with working link, mobile menu (open, focus moves to close button, Escape, backdrop, X, closes after choosing a link), keyboard access (skip link → focusable `<main>`, Tab order through the sidebar + Enter, every button has an accessible name, Tab trapped inside the open drawer, focus returns to the menu button and page scrolling is restored on close), backend status checking / online / database unavailable / offline and click-to-recheck.
+  The three focus tests were confirmed to fail against the previous `MobileNav`/`AppLayout` (they catch the missing behaviour).
 - `api/client.test.js` (4) — error normalisation of the backend's `{"error":{code,message,details}}` format, non-JSON errors, timeouts vs. network failures; `/api` base URL.
 
-The `/health` call is replaced by a test double in these unit tests. The real wiring was checked separately on 2026-12-10:
+The `/health` call is replaced by a test double in these unit tests. The real wiring is checked in a real browser:
+
+**Real-browser check (2026-12-10, 17 / 17).** Real backend (`src/server.js`, temporary in-memory MongoDB) on :5000, Vite on
+:5173, headless Microsoft Edge driven through the Chrome DevTools Protocol (real mouse clicks and key presses). Checked: app opens;
+badge "Server online" from the real `/health`; Tailwind styles applied (computed styles: sidebar `flex` and 256 px, brand
+colours on the active link, menu button hidden on desktop); all 7 sidebar links navigate and update heading + highlight; 404 page;
+skip link moves focus to `<main>`; at 390 px sidebar hidden, menu button shown, no horizontal scroll; drawer opens with focus on
+Close, `aria-expanded`, scroll lock, Tab trap, Escape returns focus, link and backdrop close it; **database really stopped** →
+backend answers 503 `degraded` → badge "Database unavailable"; **backend really stopped** → "Server offline". Browser console:
+only the two expected failed `/health` requests (503, 502) from those deliberate outages — no other errors or warnings.
+The driver scripts live outside the repository (session scratchpad); they are not part of `npm test`.
+
+Earlier check (milestone 1, same day):
 real backend (temporary MongoDB) on :5000 + Vite on :5173 → `/health` and `/api/auth/me` (401 JSON) answered by the backend
 through the proxy; deep link `/invoices` served; screenshots at 1366 px and a true 390 px viewport (headless Edge) showed the
 intended desktop and mobile layouts. jsdom does not apply CSS, so the production CSS was checked for the custom utilities

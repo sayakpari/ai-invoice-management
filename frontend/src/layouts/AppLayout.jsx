@@ -29,7 +29,8 @@ export default function AppLayout() {
       <MobileNav open={mobileNavOpen} onClose={closeMobileNav} />
       <div className="flex min-h-screen flex-col lg:pl-sidebar">
         <Topbar onMenuClick={() => setMobileNavOpen(true)} menuOpen={mobileNavOpen} />
-        <main id="main-content" className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        {/* tabIndex -1: lets the "Skip to content" link move keyboard focus here (not a Tab stop itself). */}
+        <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8">
           <div className="mx-auto max-w-7xl">
             <Outlet />
           </div>

@@ -51,7 +51,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Atlas Vector Search | ✅ | ❌ | Needs an Atlas cluster + vector index; local cosine and keyword modes are tested |
 | Cloudinary storage | ✅ | ❌ | Local disk storage is tested |
 | SMTP email | ✅ | ⚠️ with a stubbed transport | No SMTP provider configured |
-| React frontend — shell (routing, layout, navigation) | ✅ | ✅ 13 automated tests | Feature pages, login and auth are next |
+| React frontend — shell (routing, layout, navigation) | ✅ | ✅ 19 automated tests + real-browser check | Feature pages, login and auth are next |
 | AI accuracy evaluation | ❌ planned | — | [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) |
 | Deployment | ❌ planned | — | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 
@@ -158,7 +158,7 @@ Gemini or Tesseract (otherwise they fail with a clear message and can be entered
 cd backend;    npm test                      # 100 tests
 cd ai-service; uv run python -m pytest -q    # 96 tests (use "python -m pytest"; pytest.exe may be blocked by Windows App Control)
 cd backend;    npm run docs:check            # openapi.yaml vs. real Express routes
-cd frontend;   npm test                      # 13 tests (Vitest + React Testing Library)
+cd frontend;   npm test                      # 19 tests (Vitest + React Testing Library)
 cd frontend;   npm run build                 # production build into frontend/dist
 ```
 Real end-to-end check (both services running, same key on both sides) — see [docs/TESTING.md](docs/TESTING.md):
@@ -167,7 +167,7 @@ cd ai-service; $env:INTERNAL_API_KEY='<k>'; uv run python -m uvicorn main:app --
 cd backend;    $env:AI_SERVICE_KEY='<k>';  npm run test:integration   # 19 checks
 ```
 
-Latest results (2026-12-10): backend **100/100**, AI service **96/96**, frontend **13/13**, integration **19/19**, OpenAPI check **49/49 operations**.
+Latest results (2026-12-10): backend **100/100**, AI service **96/96**, frontend **19/19**, integration **19/19**, OpenAPI check **49/49 operations**.
 
 ## Documentation
 | Document | Contents |
