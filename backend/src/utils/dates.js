@@ -1,0 +1,42 @@
+'use strict';
+/**
+ * Business-day logic runs in India Standard Time (UTC+05:30, no DST).
+ * Invoice dates are stored as UTC midnight of the calendar date (e.g. 2026-03-15T00:00:00Z)
+ * so a date never shifts when rendered in another timezone.
+ */
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+/** Calendar date (UTC-midnight Date) of "today" in IST. */
+function todayIST(now = new Date()) {
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()));
+}
+
+function addDays(date, days) {
+  return new Date(date.getTime() + days * 86400000);
+}
+
+/** Parse "YYYY-MM-DD" (or ISO string) into a UTC-midnight Date; null on empty. */
+function parseDateOnly(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (value instanceof Date) return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  if (!m) throw new Error(`Invalid date: ${value}`);
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (d.getUTCMonth() !== Number(m[2]) - 1) throw new Error(`Invalid date: ${value}`);
+  return d;
+}
+
+function toDateOnlyString(d) {
+  return d ? d.toISOString().slice(0, 10) : null;
+}
+
+function startOfMonth(d) {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+}
+
+function daysBetween(a, b) {
+  return Math.round((b.getTime() - a.getTime()) / 86400000);
+}
+
+module.exports = { todayIST, addDays, parseDateOnly, toDateOnlyString, startOfMonth, daysBetween };

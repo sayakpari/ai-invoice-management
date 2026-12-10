@@ -1,0 +1,420 @@
+'use strict';
+/**
+ * Invoice lifecycle:
+ *
+ *   upload ──► uploaded ──► processing ──► review_required ──► verified
+ *                               │                 │
+ *                               ▼                 ▼
+ *                             failed ──(retry)──► rejected
+ *
+ * AI output is stored twice: extraction.raw (immutable original) and data (current, editable).
+ * Only a human "verify" turns an invoice into a financial record that counts in payments,
+ * analytics and the AI assistant.
+ */
+const mongoose = require('mongoose');
+const { Invoice, Payment, Business, Notification } = require('../models');
+const AppError = require('../utils/AppError');
+const storage = require('./storageService');
+const aiClient = require('./aiClient');
+const activity = require('./activityService');
+const notifications = require('./notificationService');
+const vendorService = require('./vendorService');
+const duplicateService = require('./duplicateService');
+const ragService = require('./ragService');
+const logger = require('../utils/logger');
+const { fromWire, toWire, diffFields } = require('../utils/invoiceData');
+const { todayIST, parseDateOnly } = require('../utils/dates');
+const { escapeRegex } = require('../utils/fuzzy');
+const { formatINR } = require('../utils/money');
+
+// Background work runs in-process (fire-and-forget). Tests flip this to await it deterministically.
+const runtime = { inline: false };
+
+function paymentStatusFor(total, paid) {
+  if (total != null && total > 0 && paid >= total) return 'paid';
+  if (paid > 0) return 'partially_paid';
+  return 'unpaid';
+}
+
+function isOverdue(inv, today = todayIST()) {
+  return inv.status === 'verified'
+    && inv.paymentStatus !== 'paid'
+    && inv.data?.dueDate
+    && new Date(inv.data.dueDate) < today;
+}
+
+function serializeSummary(inv) {
+  const d = inv.data || {};
+  const balance = d.grandTotal == null ? null : d.grandTotal - (inv.amountPaid || 0);
+  return {
+    id: inv._id.toString(),
+    status: inv.status,
+    invoiceNumber: d.invoiceNumber || null,
+    vendorName: d.vendor?.name || null,
+    vendorGstin: d.vendor?.gstin || null,
+    vendorId: inv.vendorId ? inv.vendorId.toString() : null,
+    invoiceDate: d.invoiceDate || null,
+    dueDate: d.dueDate || null,
+    grandTotal: d.grandTotal ?? null,
+    amountPaid: inv.amountPaid || 0,
+    balance,
+    paymentStatus: inv.status === 'verified' ? (isOverdue(inv) ? 'overdue' : inv.paymentStatus) : null,
+    validationStatus: inv.validation?.status || 'pending',
+    duplicateStatus: inv.duplicate?.status || 'none',
+    confidence: inv.extraction?.confidence ?? null,
+    document: inv.document ? { originalName: inv.document.originalName, mimeType: inv.document.mimeType, size: inv.document.size, available: Boolean(inv.document.key && !inv.document.purgedAt) } : null,
+    createdAt: inv.createdAt,
+    updatedAt: inv.updatedAt,
+  };
+}
+
+function serializeDetail(inv, payments = []) {
+  const ex = inv.extraction || {};
+  return {
+    ...serializeSummary(inv),
+    version: inv.__v,
+    data: toWire(inv.data),
+    extraction: {
+      method: ex.method || null,
+      model: ex.model || null,
+      confidence: ex.confidence ?? null,
+      fieldConfidence: ex.fieldConfidence ? Object.fromEntries(ex.fieldConfidence) : {},
+      uncertainFields: ex.uncertainFields || [],
+      warnings: ex.warnings || [],
+      raw: ex.raw ? toWire(ex.raw) : null,
+      attempts: ex.attempts || 0,
+      durationMs: ex.durationMs ?? null,
+      error: ex.error || null,
+      processedAt: ex.processedAt || null,
+    },
+    correctedFields: inv.correctedFields || [],
+    validation: { status: inv.validation?.status || 'pending', issues: inv.validation?.issues || [], checkedAt: inv.validation?.checkedAt || null },
+    duplicate: {
+      status: inv.duplicate?.status || 'none',
+      candidates: (inv.duplicate?.candidates || []).map((c) => ({ ...c.toObject?.() ?? c, invoiceId: String(c.invoiceId) })),
+      acknowledgedAt: inv.duplicate?.acknowledgedAt || null,
+    },
+    verifiedAt: inv.verifiedAt || null,
+    rejectedReason: inv.rejectedReason || null,
+    notes: inv.notes || null,
+    payments: payments.map((p) => ({
+      id: p._id.toString(), amount: p.amount, paidOn: p.paidOn, method: p.method, reference: p.reference || null, notes: p.notes || null, createdAt: p.createdAt,
+    })),
+  };
+}
+
+async function findScoped(businessId, id, projection) {
+  if (!mongoose.isValidObjectId(id)) throw AppError.notFound('Invoice not found');
+  const q = Invoice.findOne({ _id: id, businessId });
+  if (projection) q.select(projection);
+  const inv = await q;
+  if (!inv) throw AppError.notFound('Invoice not found'); // same response for "other business" — no existence leak
+  return inv;
+}
+
+async function runValidation(inv) {
+  const business = await Business.findById(inv.businessId).lean();
+  try {
+    const res = await aiClient.validate(toWire(inv.data), {
+      businessGstin: business?.gstin || null,
+      today: todayIST().toISOString().slice(0, 10),
+    });
+    inv.validation = { status: res.status, issues: res.issues || [], checkedAt: new Date() };
+  } catch (err) {
+    logger.warn('GST validation unavailable', { invoiceId: String(inv._id), err: err.message });
+    inv.validation = { status: 'unavailable', issues: [], checkedAt: new Date() };
+  }
+}
+
+function background(fn, label) {
+  const p = Promise.resolve().then(fn).catch((err) => logger.error(`${label} failed`, { err: err.message }));
+  return runtime.inline ? p : undefined;
+}
+
+// ------------------------------------------------------------------ upload & processing
+
+async function upload(user, file, ctx) {
+  const sha256 = storage.sha256(file.buffer);
+  const stored = await storage.save(file.buffer, { businessId: user.businessId.toString(), mimeType: file.detectedMime });
+  const invoice = await Invoice.create({
+    businessId: user.businessId,
+    uploadedBy: user.id,
+    status: 'uploaded',
+    document: { provider: stored.provider, key: stored.key, originalName: file.safeName, mimeType: file.detectedMime, size: file.size, sha256 },
+  });
+  await activity.log(ctx, 'invoice.uploaded', { entityType: 'Invoice', entityId: invoice._id, summary: `Uploaded ${file.safeName}` });
+  await background(() => processInvoice(invoice._id), 'Invoice processing');
+  const fresh = await Invoice.findById(invoice._id);
+  return serializeSummary(fresh);
+}
+
+/** Run AI extraction + validation + duplicate detection. Safe to call concurrently (atomic claim). */
+async function processInvoice(invoiceId) {
+  const startedAt = new Date();
+  const inv = await Invoice.findOneAndUpdate(
+    { _id: invoiceId, status: { $in: ['uploaded', 'failed', 'review_required'] } },
+    { $set: { status: 'processing', 'extraction.startedAt': startedAt, 'extraction.error': null }, $inc: { 'extraction.attempts': 1 } },
+    { new: true },
+  );
+  if (!inv) return null; // already being processed, verified or rejected
+
+  try {
+    if (!inv.document?.key || inv.document.purgedAt) throw new AppError(400, 'DOCUMENT_UNAVAILABLE', 'The original document is no longer stored');
+    const buffer = await storage.read(inv.document.provider, inv.document.key);
+    const result = await aiClient.extract(buffer, inv.document.mimeType, inv.document.originalName);
+
+    const data = fromWire(result.invoice || {});
+    inv.set('extraction.method', result.method);
+    inv.set('extraction.model', result.model || null);
+    inv.set('extraction.confidence', typeof result.confidence === 'number' ? result.confidence : null);
+    inv.set('extraction.fieldConfidence', result.fieldConfidence || {});
+    inv.set('extraction.uncertainFields', (result.uncertainFields || []).slice(0, 100));
+    inv.set('extraction.warnings', (result.warnings || []).slice(0, 50).map(String));
+    inv.set('extraction.raw', data);
+    inv.set('extraction.documentText', (result.documentText || '').slice(0, 200000));
+    inv.set('extraction.durationMs', Date.now() - startedAt.getTime());
+    inv.set('extraction.processedAt', new Date());
+    inv.data = data;
+    inv.correctedFields = [];
+
+    await runValidation(inv);
+    inv.duplicate = await duplicateService.findDuplicates(inv);
+    inv.status = 'review_required';
+    await inv.save();
+
+    if (inv.duplicate.status !== 'none') {
+      await notifications.create({
+        businessId: inv.businessId, type: 'duplicate_detected', invoiceId: inv._id,
+        title: `${inv.duplicate.status === 'exact' ? 'Duplicate' : 'Possible duplicate'} invoice detected`,
+        message: `${data.invoiceNumber || inv.document.originalName} may duplicate ${inv.duplicate.candidates[0]?.invoiceNumber || 'an existing invoice'}. Review before verifying.`,
+      });
+    }
+    return inv;
+  } catch (err) {
+    const message = err instanceof AppError ? err.message : 'Unexpected processing error';
+    logger.warn('Invoice processing failed', { invoiceId: String(invoiceId), err: err.message });
+    await Invoice.updateOne(
+      { _id: invoiceId },
+      { $set: { status: 'failed', 'extraction.error': message, 'extraction.processedAt': new Date(), 'extraction.durationMs': Date.now() - startedAt.getTime() } },
+    );
+    await notifications.create({
+      businessId: inv.businessId, type: 'processing_failed', invoiceId: inv._id,
+      title: 'Invoice processing failed',
+      message: `${inv.document?.originalName || 'An invoice'} could not be processed: ${message}. You can retry or enter the details manually.`,
+    });
+    return null;
+  }
+}
+
+async function reprocess(user, id, ctx) {
+  const inv = await findScoped(user.businessId, id);
+  if (!['failed', 'review_required', 'uploaded'].includes(inv.status)) {
+    throw AppError.badRequest(`An invoice in status "${inv.status}" cannot be reprocessed`);
+  }
+  if (!inv.document?.key || inv.document.purgedAt) throw AppError.badRequest('The original document is no longer stored');
+  await activity.log(ctx, 'invoice.reprocessed', { entityType: 'Invoice', entityId: inv._id });
+  await background(() => processInvoice(inv._id), 'Invoice reprocessing');
+  return serializeSummary(await Invoice.findById(inv._id));
+}
+
+// ------------------------------------------------------------------ queries
+
+const SORTS = {
+  invoiceDate: 'data.invoiceDate', dueDate: 'data.dueDate', grandTotal: 'data.grandTotal', createdAt: 'createdAt', vendorName: 'data.vendor.name',
+};
+
+function buildListFilter(businessId, q) {
+  const filter = { businessId };
+  const today = todayIST();
+  if (q.status) filter.status = q.status;
+  if (q.vendorId) filter.vendorId = q.vendorId;
+  if (q.paymentStatus) {
+    filter.status = 'verified';
+    if (q.paymentStatus === 'overdue') {
+      filter.paymentStatus = { $ne: 'paid' };
+      filter['data.dueDate'] = { $lt: today };
+    } else {
+      filter.paymentStatus = q.paymentStatus;
+    }
+  }
+  if (q.search) {
+    const rx = { $regex: escapeRegex(q.search), $options: 'i' };
+    filter.$or = [{ 'data.invoiceNumber': rx }, { 'data.vendor.name': rx }, { 'data.vendor.gstin': rx }, { 'document.originalName': rx }];
+  }
+  if (q.dateFrom || q.dateTo) {
+    filter['data.invoiceDate'] = {};
+    if (q.dateFrom) filter['data.invoiceDate'].$gte = parseDateOnly(q.dateFrom);
+    if (q.dateTo) filter['data.invoiceDate'].$lte = parseDateOnly(q.dateTo);
+  }
+  if (q.minAmount != null || q.maxAmount != null) {
+    filter['data.grandTotal'] = {};
+    if (q.minAmount != null) filter['data.grandTotal'].$gte = q.minAmount;
+    if (q.maxAmount != null) filter['data.grandTotal'].$lte = q.maxAmount;
+  }
+  return filter;
+}
+
+async function list(user, q) {
+  const filter = buildListFilter(user.businessId, q);
+  const sortKey = (q.sort || '-createdAt').replace(/^-/, '');
+  const dir = (q.sort || '-createdAt').startsWith('-') ? -1 : 1;
+  const sort = { [SORTS[sortKey] || 'createdAt']: dir, _id: dir };
+  const [items, total] = await Promise.all([
+    Invoice.find(filter).sort(sort).skip((q.page - 1) * q.limit).limit(q.limit).lean(),
+    Invoice.countDocuments(filter),
+  ]);
+  return { items: items.map(serializeSummary), pagination: { page: q.page, limit: q.limit, total, pages: Math.ceil(total / q.limit) } };
+}
+
+async function get(user, id) {
+  const inv = await findScoped(user.businessId, id);
+  const payments = await Payment.find({ businessId: user.businessId, invoiceId: inv._id }).sort({ paidOn: -1 }).lean();
+  return serializeDetail(inv, payments);
+}
+
+async function getDocument(user, id) {
+  const inv = await findScoped(user.businessId, id);
+  if (!inv.document?.key || inv.document.purgedAt) throw AppError.notFound('Document is no longer stored (retention policy)');
+  const buffer = await storage.read(inv.document.provider, inv.document.key);
+  return { buffer, mimeType: inv.document.mimeType, filename: inv.document.originalName };
+}
+
+// ------------------------------------------------------------------ edits & review workflow
+
+function mergeData(current, patch) {
+  const merged = { ...current, ...patch };
+  merged.vendor = { ...current.vendor, ...(patch.vendor || {}) };
+  merged.customer = { ...current.customer, ...(patch.customer || {}) };
+  if (!patch.items) merged.items = current.items;
+  return merged;
+}
+
+async function update(user, id, input, ctx) {
+  const inv = await findScoped(user.businessId, id);
+  if (['processing', 'uploaded'].includes(inv.status)) throw AppError.conflict('Invoice is still being processed');
+  if (inv.status === 'rejected') throw AppError.badRequest('Rejected invoices cannot be edited');
+  if (input.version !== undefined && input.version !== inv.__v) {
+    throw AppError.conflict('This invoice was modified by someone else. Reload and try again.');
+  }
+
+  if (input.data) {
+    const newData = fromWire(mergeData(toWire(inv.data), input.data));
+    if (inv.status === 'verified') {
+      if (newData.grandTotal == null || newData.grandTotal <= 0) throw AppError.badRequest('A verified invoice must keep a positive grand total');
+      if (newData.grandTotal < inv.amountPaid) {
+        throw AppError.badRequest(`Grand total cannot be less than the amount already paid (${formatINR(inv.amountPaid)})`);
+      }
+    }
+    inv.data = newData;
+    inv.correctedFields = inv.extraction?.raw ? diffFields(toWire(inv.extraction.raw), toWire(newData)) : ['manual_entry'];
+    if (inv.status === 'failed') {
+      inv.status = 'review_required'; // user entered the data manually after a failed extraction
+      if (!inv.extraction?.method) inv.set('extraction.method', 'manual');
+    }
+    await runValidation(inv);
+    const dup = await duplicateService.findDuplicates(inv);
+    inv.duplicate = { ...dup, acknowledgedBy: inv.duplicate?.acknowledgedBy, acknowledgedAt: inv.duplicate?.acknowledgedAt };
+    if (inv.status === 'verified') {
+      inv.paymentStatus = paymentStatusFor(newData.grandTotal, inv.amountPaid);
+      const vendor = await vendorService.upsertFromInvoiceData(user.businessId, newData.vendor);
+      inv.vendorId = vendor?._id || null;
+    }
+  }
+  if (input.notes !== undefined) inv.notes = input.notes || undefined;
+  inv.increment(); // bump version so concurrent editors get a conflict
+  await inv.save();
+  await activity.log(ctx, 'invoice.updated', { entityType: 'Invoice', entityId: inv._id, summary: `Edited invoice ${inv.data.invoiceNumber || ''}`.trim(), meta: { fields: inv.correctedFields.slice(0, 30) } });
+  if (inv.status === 'verified') await background(() => ragService.indexInvoice(inv._id), 'RAG re-index');
+  return get(user, inv._id);
+}
+
+const REQUIRED_FOR_VERIFY = [
+  ['vendor.name', (d) => d.vendor?.name],
+  ['invoiceNumber', (d) => d.invoiceNumber],
+  ['invoiceDate', (d) => d.invoiceDate],
+  ['grandTotal', (d) => d.grandTotal != null && d.grandTotal > 0],
+];
+
+async function verify(user, id, opts, ctx) {
+  const inv = await findScoped(user.businessId, id);
+  if (inv.status !== 'review_required') throw AppError.badRequest(`Only invoices awaiting review can be verified (current status: ${inv.status})`);
+  if (opts.version !== undefined && opts.version !== inv.__v) throw AppError.conflict('This invoice was modified by someone else. Reload and try again.');
+
+  const missing = REQUIRED_FOR_VERIFY.filter(([, ok]) => !ok(inv.data)).map(([f]) => f);
+  if (missing.length) throw new AppError(400, 'MISSING_REQUIRED_FIELDS', `Fill in required fields before verifying: ${missing.join(', ')}`, missing);
+
+  // Re-check duplicates at verify time: another invoice may have been verified since extraction.
+  const dup = await duplicateService.findDuplicates(inv);
+  inv.duplicate = { ...dup, acknowledgedBy: inv.duplicate?.acknowledgedBy, acknowledgedAt: inv.duplicate?.acknowledgedAt };
+  if (dup.status !== 'none' && !opts.acknowledgeDuplicate) {
+    await inv.save();
+    throw new AppError(409, 'DUPLICATE_WARNING', `This invoice looks like ${dup.status === 'exact' ? 'a duplicate' : 'a possible duplicate'} of an existing invoice. Confirm to verify anyway.`, dup.candidates);
+  }
+  if (inv.validation?.status === 'errors' && !opts.acknowledgeValidation) {
+    throw new AppError(409, 'VALIDATION_WARNING', 'GST validation found errors. Correct them or confirm to verify anyway.', inv.validation.issues.filter((i) => i.severity === 'error'));
+  }
+
+  const vendor = await vendorService.upsertFromInvoiceData(user.businessId, inv.data.vendor);
+  inv.vendorId = vendor?._id || null;
+  if (dup.status !== 'none') {
+    inv.duplicate.acknowledgedBy = user.id;
+    inv.duplicate.acknowledgedAt = new Date();
+  }
+  inv.status = 'verified';
+  inv.verifiedBy = user.id;
+  inv.verifiedAt = new Date();
+  inv.paymentStatus = paymentStatusFor(inv.data.grandTotal, inv.amountPaid);
+  inv.increment();
+  await inv.save();
+  await activity.log(ctx, 'invoice.verified', {
+    entityType: 'Invoice', entityId: inv._id,
+    summary: `Verified ${inv.data.invoiceNumber} from ${inv.data.vendor?.name} (${formatINR(inv.data.grandTotal)})`,
+    meta: { acknowledgedDuplicate: dup.status !== 'none', acknowledgedValidation: inv.validation?.status === 'errors' },
+  });
+  await background(() => ragService.indexInvoice(inv._id), 'RAG indexing');
+  return get(user, inv._id);
+}
+
+async function reject(user, id, { reason }, ctx) {
+  const inv = await findScoped(user.businessId, id);
+  if (!['review_required', 'failed', 'uploaded'].includes(inv.status)) {
+    throw AppError.badRequest(`An invoice in status "${inv.status}" cannot be rejected`);
+  }
+  inv.status = 'rejected';
+  inv.rejectedReason = reason || undefined;
+  inv.increment();
+  await inv.save();
+  await ragService.removeInvoice(user.businessId, inv._id);
+  await activity.log(ctx, 'invoice.rejected', { entityType: 'Invoice', entityId: inv._id, summary: reason ? `Rejected: ${reason}` : 'Rejected' });
+  return get(user, inv._id);
+}
+
+/** Delete invoice, its payments, its RAG chunks, its notifications and the stored document. */
+async function remove(user, id, ctx) {
+  const inv = await findScoped(user.businessId, id);
+  if (inv.status === 'processing') throw AppError.conflict('Invoice is being processed; try again in a moment');
+  const payments = await Payment.countDocuments({ businessId: user.businessId, invoiceId: inv._id });
+  if (inv.document?.key && !inv.document.purgedAt) {
+    try {
+      await storage.remove(inv.document.provider, inv.document.key);
+    } catch (err) {
+      logger.warn('Stored document could not be deleted', { invoiceId: String(inv._id), err: err.message });
+    }
+  }
+  await Promise.all([
+    Payment.deleteMany({ businessId: user.businessId, invoiceId: inv._id }),
+    ragService.removeInvoice(user.businessId, inv._id),
+    Notification.deleteMany({ businessId: user.businessId, invoiceId: inv._id }),
+  ]);
+  await Invoice.deleteOne({ _id: inv._id, businessId: user.businessId });
+  await activity.log(ctx, 'invoice.deleted', {
+    entityType: 'Invoice', entityId: inv._id,
+    summary: `Deleted ${inv.data?.invoiceNumber || inv.document?.originalName || 'invoice'}${payments ? ` and ${payments} payment(s)` : ''}`,
+  });
+  return { deleted: true, paymentsDeleted: payments };
+}
+
+module.exports = {
+  runtime, upload, processInvoice, reprocess, list, get, getDocument, update, verify, reject, remove,
+  paymentStatusFor, isOverdue, serializeSummary, buildListFilter,
+};

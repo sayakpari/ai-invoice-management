@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Builds
+dist/
+build/
+coverage/
+htmlcov/
+
+# Secrets — never commit real env files
+.env
+.env.local
+.env.*.local
+*.pem
+
+# Local storage of uploaded documents (dev only)
+backend/storage/
+backend/uploads/
+
+# Evaluation outputs that contain run-specific timing (results JSON is committed deliberately)
+ai-service/evaluation/runs/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
