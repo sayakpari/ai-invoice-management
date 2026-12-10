@@ -1,0 +1,40 @@
+/*
+ * Global styles and design tokens (Tailwind CSS v4: configuration lives in CSS, not tailwind.config.js).
+ *
+ * Design rules used across the app:
+ *  - Neutral:  slate (backgrounds, borders, body text)
+ *  - Accent:   brand (= indigo) for primary actions, links and the active navigation item — used sparingly
+ *  - Status:   emerald = success / paid, amber = warning / due soon, red = error / overdue, sky = info
+ *  - Amounts:  always `tabular-nums` so digits line up in tables
+ *  - Spacing:  4-px scale (Tailwind default); cards use p-6, page sections gap-6
+ */
+@import "tailwindcss";
+
+@theme {
+  /* Semantic accent colour. Changing these lines re-themes every brand-* utility (bg-brand-600, text-brand-700, ...). */
+  --color-brand-50: var(--color-indigo-50);
+  --color-brand-100: var(--color-indigo-100);
+  --color-brand-200: var(--color-indigo-200);
+  --color-brand-500: var(--color-indigo-500);
+  --color-brand-600: var(--color-indigo-600);
+  --color-brand-700: var(--color-indigo-700);
+
+  /* Layout sizes shared by the sidebar and the top bar. */
+  --spacing-sidebar: 16rem;
+  --spacing-topbar: 4rem;
+}
+
+@layer base {
+  html {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
+
+  body {
+    @apply min-h-screen;
+  }
+
+  /* One visible, consistent keyboard-focus style everywhere (accessibility). */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-600;
+  }
+}

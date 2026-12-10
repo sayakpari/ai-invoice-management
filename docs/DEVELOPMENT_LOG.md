@@ -15,7 +15,7 @@ Only work that was actually run and verified is marked complete.
 | Tesseract OCR fallback | **Wiring verified; real OCR NOT run** | Tesseract is **not installed** on the dev machine; 12 tests run everything except the OCR engine (stubbed). Live service returns a clear `NO_EXTRACTOR` error for scans |
 | Embeddings / Atlas Vector Search | **Code complete, NOT run against real services** | Needs `GEMINI_API_KEY` and an Atlas cluster; keyword fallback verified |
 | Email reminders | Logic verified with a stubbed transport | No SMTP provider configured |
-| Frontend (React/Vite) | Not started | — |
+| Frontend (React/Vite) | Milestone 1 done: application shell | 13/13 Vitest tests; build OK; real backend reached through the dev proxy; desktop + 390 px screenshots checked |
 | Docs | All 11 required documents written; OpenAPI spec checked against code | `npm run docs:check`: 49/49 operations; 0 broken doc links |
 | API docs (Swagger UI) | Served at `/api/docs` | Verified with the real `npm start` path against a temporary MongoDB |
 | AI evaluation dataset (30–50 invoices) | Not started | — |
@@ -130,6 +130,27 @@ refused the `processing` status — the invoice could not even be deleted.
 user retries or the server restarts); recovered invoices are not retried automatically; with the scheduler disabled,
 recovery happens only at startup or on user retry.
 
+### Frontend milestone 1 — application shell ✅ (2026-12-10)
+Stack as installed: React 19.3, Vite 8.4, Tailwind CSS 4.3 (`@tailwindcss/vite`), React Router 8.5, Axios 1.22, lucide-react;
+tests with Vitest 5.1 + React Testing Library 16 + jsdom. `npm audit`: 0 vulnerabilities. Recharts will be added with the dashboard.
+
+Notes on versions: React Router 8 removed the `react-router-dom` package (everything imports from `react-router`,
+`RouterProvider` from `react-router/dom`) and requires Node ≥ 22.22 — README prerequisites updated. Tailwind 4 is configured in CSS (`@theme`), not `tailwind.config.js`.
+
+Built: layout (sidebar ≥ 1024 px, slide-over menu below), top bar with section name and a live backend-status badge
+(real `GET /health`, re-checks every 60 s or on click), routing for all seven sections, honest "not built yet" pages that show
+no sample data, 404 and crash pages, Axios client with uniform error handling, design tokens.
+Not built yet (deliberately): login/registration, auth state, any feature page.
+
+| Check | Result |
+|---|---|
+| `npm test` (frontend) | 13 / 13 |
+| `npm run build` | OK (JS 391 kB / 127 kB gzip, CSS 18 kB) |
+| Generated CSS contains the custom utilities | yes |
+| Real backend through Vite proxy | `/health` → `{"status":"ok","db":"connected"}`; `/api/auth/me` → 401 JSON from the backend |
+| Visual check (headless Edge) | Desktop 1366 px and true 390 px viewport render as intended (a first 390 px screenshot looked clipped; that was the headless minimum window width — confirmed with an iframe) |
+| Backend / AI service / integration re-run first (Part A) | 100/100 · 96/96 · 19/19 · docs:check 49/49 · links 0 broken · startup recovery and 3 scheduler jobs verified |
+
 ## Documentation coverage (required by the project brief)
 | Document | Status |
 |---|---|
@@ -147,7 +168,7 @@ recovery happens only at startup or on user retry.
 | `docs/DEVELOPMENT_LOG.md` | ✅ Current |
 
 ## Pending work (in order)
-1. **Phase 7/8/9 UI + Frontend** — React/Vite app: auth pages, dashboard, invoice list/upload/review (side-by-side document + fields), vendors, payments, AI assistant, notifications, settings, team, admin.
+1. **Frontend milestones** — next: login/registration + auth state (milestone 2); then dashboard, invoice list/upload/review (side-by-side document + fields), vendors, payments, AI assistant, notifications, settings, team, admin.
 2. **Before or with the frontend** — decide token storage (see `SECURITY.md` §10); run `npm audit` / `pip-audit`.
 3. **AI evaluation** — generate 30–50 synthetic invoices (digital, scanned, photographed, blurry, multiple layouts and GST treatments) with ground truth; measure field accuracy, timing, failure rate and cost. Real vision-LLM numbers require a `GEMINI_API_KEY` from the owner.
 4. **Phase 10** — frontend tests, full security pass.

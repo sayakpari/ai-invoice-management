@@ -1,0 +1,119 @@
+import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { render, screen, within, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { routes } from './routes';
+import { NAV_ITEMS } from './config/navigation';
+import { getBackendHealth } from './api/system';
+
+// Tests must not depend on a running backend, so the /health call is replaced by a test double.
+// (The real call is exercised against the running backend separately — see docs/TESTING.md.)
+vi.mock('./api/system', () => ({ getBackendHealth: vi.fn() }));
+
+function renderAt(path = '/') {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const user = userEvent.setup();
+  render(<RouterProvider router={router} />);
+  return { router, user };
+}
+
+const desktopNav = () => screen.getByRole('navigation', { name: 'Main navigation' });
+
+beforeEach(() => {
+  vi.mocked(getBackendHealth).mockReset();
+  vi.mocked(getBackendHealth).mockResolvedValue({ status: 'ok', db: 'connected' });
+});
+
+describe('application shell', () => {
+  test('renders the sidebar with every section and marks the current one', async () => {
+    renderAt('/');
+    const links = within(desktopNav()).getAllByRole('link');
+    expect(links.map((l) => l.textContent)).toEqual(NAV_ITEMS.map((i) => i.label));
+    expect(within(desktopNav()).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    await screen.findByText('Server online');
+  });
+
+  test('clicking a sidebar link changes the page, URL and active item', async () => {
+    const { router, user } = renderAt('/');
+    await user.click(within(desktopNav()).getByRole('link', { name: 'Invoices' }));
+    expect(router.state.location.pathname).toBe('/invoices');
+    expect(screen.getByRole('heading', { level: 1, name: 'Invoices' })).toBeInTheDocument();
+    expect(within(desktopNav()).getByRole('link', { name: 'Invoices' })).toHaveAttribute('aria-current', 'page');
+    expect(within(desktopNav()).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
+    await screen.findByText('Server online');
+  });
+
+  test('unbuilt sections say so honestly and list the real endpoints they will use', async () => {
+    renderAt('/payments');
+    expect(screen.getByText('This screen is not built yet')).toBeInTheDocument();
+    expect(screen.getByText('GET /api/payments')).toBeInTheDocument();
+    await screen.findByText('Server online');
+  });
+
+  test('an unknown URL shows the not-found page with a working link back', async () => {
+    const { router, user } = renderAt('/does-not-exist');
+    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Go to dashboard' }));
+    expect(router.state.location.pathname).toBe('/');
+    await screen.findByText('Server online');
+  });
+});
+
+describe('mobile navigation', () => {
+  test('opens from the menu button, focuses the close button and closes with Escape', async () => {
+    const { user } = renderAt('/');
+    const menuButton = screen.getByRole('button', { name: 'Open navigation menu' });
+    expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(menuButton);
+    expect(screen.getByRole('dialog', { name: 'Navigation menu' })).toBeInTheDocument();
+    expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Close navigation menu' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await screen.findByText('Server online');
+  });
+
+  test('choosing a link navigates and closes the menu; the backdrop and X button also close it', async () => {
+    const { router, user } = renderAt('/');
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Vendors' }));
+    expect(router.state.location.pathname).toBe('/vendors');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    await user.click(screen.getByTestId('mobile-nav-backdrop'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    await user.click(screen.getByRole('button', { name: 'Close navigation menu' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await screen.findByText('Server online');
+  });
+});
+
+describe('backend status indicator (GET /health)', () => {
+  test.each([
+    [{ status: 'ok', db: 'connected' }, 'Server online'],
+    [{ status: 'degraded', db: 'disconnected' }, 'Database unavailable'],
+  ])('health %j is shown as "%s"', async (body, label) => {
+    vi.mocked(getBackendHealth).mockResolvedValue(body);
+    renderAt('/');
+    expect(await screen.findByText(label)).toBeInTheDocument();
+  });
+
+  test('no response is shown as offline, and clicking re-checks', async () => {
+    vi.mocked(getBackendHealth).mockRejectedValueOnce(new Error('Network Error'));
+    const { user } = renderAt('/');
+    expect(await screen.findByText('Server offline')).toBeInTheDocument();
+
+    vi.mocked(getBackendHealth).mockResolvedValueOnce({ status: 'ok', db: 'connected' });
+    await user.click(screen.getByRole('button', { name: /Server offline/ }));
+    await waitFor(() => expect(screen.getByText('Server online')).toBeInTheDocument());
+    expect(getBackendHealth).toHaveBeenCalledTimes(2);
+  });
+});

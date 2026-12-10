@@ -133,6 +133,22 @@ enabled reminder emails **and** the user opted in; failures retry with exponenti
 - **Contract drift protection:** `ai-service/tests/test_contract.py` reads the backend's JavaScript source and fails
   if field names, intents or enums diverge; `npm run docs:check` fails if `openapi.yaml` and Express routes diverge.
 
+## 4a. Frontend structure (React + Vite, `frontend/`)
+| Folder | Contents |
+|---|---|
+| `src/api/` | `client.js`: the Axios instance (`/api` base URL) and `toApiError`, which turns any failure into `{status, code, message, details}`; one module per backend area (`system.js` → `GET /health`) |
+| `src/config/navigation.js` | Single list of sections (path, label, icon, planned endpoints) used by the sidebar, mobile menu, top-bar title and router |
+| `src/layouts/AppLayout.jsx` | Sidebar + top bar + `<Outlet/>` (where the current page renders); owns the mobile-menu state |
+| `src/components/layout/` | `Sidebar`, `MobileNav` (drawer, only rendered when open), `NavList` (shared links), `Topbar`, `BackendStatus`, `Brand` |
+| `src/components/ui/` | Design-system pieces: `Button` (+ `buttonClasses` for links), `PageHeader`, `EmptyState` |
+| `src/hooks/` | `useBackendStatus` (polls `/health` every 60 s, cancels stale requests) |
+| `src/pages/` | `PlannedPage` (honest "not built yet" screen listing the real endpoints), `NotFoundPage`, `RouteErrorPage` |
+| `src/routes.jsx`, `src/main.jsx` | Route table (shared with tests) and the browser entry point |
+
+Development: Vite on :5173 proxies `/api` and `/health` to the backend on :5000, so the browser sees one origin (no CORS).
+Production: `VITE_API_BASE_URL` = backend origin. `VITE_*` values are public — no secrets.
+Styling: Tailwind CSS v4 configured in `src/index.css` (`@theme` tokens: `brand-*` accent, sidebar/topbar sizes).
+
 ## 5. Known architectural limitations
 | Limitation | Effect | Possible fix (not implemented) |
 |---|---|---|

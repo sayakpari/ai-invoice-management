@@ -4,8 +4,8 @@ A portfolio project for Indian small businesses: upload supplier invoices (PDF /
 data, check GST arithmetic and compliance indicators, review and approve, track payments and due dates, and ask
 questions such as *"How much do I owe Sharma Traders?"* — answered with exact figures from the database.
 
-> **Status (2026-12-10):** backend API and Python AI service are built and tested; the React frontend has not
-> been started. Several external integrations (Gemini, Tesseract OCR, Atlas Vector Search, Cloudinary, SMTP) are
+> **Status (2026-12-10):** backend API and Python AI service are built and tested; the React frontend has its
+> application shell (layout, navigation, routing, backend status) — feature pages are not built yet. Several external integrations (Gemini, Tesseract OCR, Atlas Vector Search, Cloudinary, SMTP) are
 > implemented but **not yet verified against the real services** — see [Status](#status).
 
 ## Contents
@@ -51,7 +51,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Atlas Vector Search | ✅ | ❌ | Needs an Atlas cluster + vector index; local cosine and keyword modes are tested |
 | Cloudinary storage | ✅ | ❌ | Local disk storage is tested |
 | SMTP email | ✅ | ⚠️ with a stubbed transport | No SMTP provider configured |
-| React frontend | ❌ planned | — | Next phase |
+| React frontend — shell (routing, layout, navigation) | ✅ | ✅ 13 automated tests | Feature pages, login and auth are next |
 | AI accuracy evaluation | ❌ planned | — | [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) |
 | Deployment | ❌ planned | — | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 
@@ -60,7 +60,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ### Prerequisites
 | Tool | Version | Install |
 |---|---|---|
-| Node.js | 20 or newer (developed on 24) | https://nodejs.org |
+| Node.js | 22.22 or newer (developed on 24; the frontend's React Router 8 requires 22.22+) | https://nodejs.org |
 | uv (Python manager) | any recent | `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 \| iex"` — installs Python 3.12 for you |
 | MongoDB | 7+ | Either a free MongoDB Atlas cluster (https://www.mongodb.com/atlas) or MongoDB Community Server locally |
 | Tesseract (optional) | 5.x | https://github.com/UB-Mannheim/tesseract/wiki — only for OCR of scanned invoices |
@@ -72,6 +72,7 @@ Tests do **not** need MongoDB installed (they download a temporary MongoDB binar
 cd "D:\path\to\GST MANAGEMENT"
 cd backend;    npm install;  cd ..
 cd ai-service; uv sync;      cd ..
+cd frontend;   npm install;  cd ..
 ```
 
 ### 2. Configure
@@ -95,7 +96,13 @@ uv run python -m uvicorn main:app --reload --port 8000
 # Terminal 2 — API on http://localhost:5000
 cd backend
 npm run dev
+
+# Terminal 3 — web app on http://localhost:5173 (proxies /api and /health to port 5000)
+cd frontend
+npm run dev
 ```
+Open http://localhost:5173. The badge in the top bar shows whether the backend is reachable.
+The frontend needs no `.env` in development; see `frontend/.env.example` (no secrets may ever go there).
 Check: `Invoke-RestMethod http://localhost:8000/health` and `Invoke-RestMethod http://localhost:5000/health`.
 API documentation: http://localhost:5000/api/docs
 
@@ -151,6 +158,8 @@ Gemini or Tesseract (otherwise they fail with a clear message and can be entered
 cd backend;    npm test                      # 100 tests
 cd ai-service; uv run python -m pytest -q    # 96 tests (use "python -m pytest"; pytest.exe may be blocked by Windows App Control)
 cd backend;    npm run docs:check            # openapi.yaml vs. real Express routes
+cd frontend;   npm test                      # 13 tests (Vitest + React Testing Library)
+cd frontend;   npm run build                 # production build into frontend/dist
 ```
 Real end-to-end check (both services running, same key on both sides) — see [docs/TESTING.md](docs/TESTING.md):
 ```powershell
@@ -158,7 +167,7 @@ cd ai-service; $env:INTERNAL_API_KEY='<k>'; uv run python -m uvicorn main:app --
 cd backend;    $env:AI_SERVICE_KEY='<k>';  npm run test:integration   # 19 checks
 ```
 
-Latest results (2026-12-10): backend **100/100**, AI service **96/96**, integration **19/19**, OpenAPI check **49/49 operations**.
+Latest results (2026-12-10): backend **100/100**, AI service **96/96**, frontend **13/13**, integration **19/19**, OpenAPI check **49/49 operations**.
 
 ## Documentation
 | Document | Contents |
@@ -179,7 +188,7 @@ Latest results (2026-12-10): backend **100/100**, AI service **96/96**, integrat
 backend/      Node.js + Express API  (src/routes, controllers, services, models, middleware, jobs; tests/; scripts/)
 ai-service/   Python FastAPI service (app/extraction, validation, rag, schemas, api; tests/)
 docs/         Documentation and OpenAPI spec
-frontend/     React app — not created yet
+frontend/     React + Vite app (src/api, components, config, hooks, layouts, pages) — shell only so far
 ```
 
 All sample data in this repository is synthetic. Do not upload real customer invoices to a development instance.

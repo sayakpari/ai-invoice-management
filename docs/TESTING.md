@@ -10,6 +10,7 @@ All numbers below come from actual runs on 2026-12-10. Re-run the commands to re
 | AI service | `cd ai-service && uv run python -m pytest -q` | uv (Python 3.12). On Windows use `python -m pytest`; the `pytest.exe` shim may be blocked by Application Control |
 | Integration (real HTTP, no mocks) | see below | both services running; any random key `<k>` used on both sides |
 | OpenAPI vs. routes | `cd backend && npm run docs:check` | nothing (offline) |
+| Frontend | `cd frontend && npm test` (Vitest, jsdom) · `npm run build` | Node 22.22+ |
 
 ### Integration commands
 Bash / Git Bash:
@@ -34,6 +35,7 @@ cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
 | Backend (`node:test`) | **100 / 100 passed** |
 | AI service (pytest) | **96 / 96 passed** (validation 17, extraction 21, OCR 12, chat 28, API 11, contract 7) |
 | Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** |
+| Frontend (Vitest + React Testing Library) | **13 / 13 passed**; production build OK |
 | OpenAPI consistency (`docs:check`) | **49 / 49 operations match**, 269 `$ref`s resolved |
 
 ## What is covered
@@ -58,6 +60,16 @@ The AI service is mocked in these tests; field-confidence fixtures use the real 
 - `test_chat.py` (28) — rule planner on all eight example questions from the spec plus lookups/help/off-topic, date and amount parsing, fuzzy vendor matching, LLM plan validation (extra fields dropped, invalid intent → rules), grounded answers accepted, **four kinds of ungrounded answers rejected**, empty results never sent to the LLM, outage fallback, document-fence escaping.
 - `test_api.py` (11) — internal-key auth, response shapes, error format, size limit, 422 on malformed input, 503 for embeddings without a provider, production refuses to run without a key.
 - `test_contract.py` (7) — reads the backend source and checks field names, intents, plan keys, validation-issue shape/enums, extraction methods and endpoint paths. Verified to fail when a backend intent is renamed.
+
+### Frontend (`frontend/src/**/*.test.*`)
+- `App.test.jsx` (9) — sidebar lists every section and marks the current one (`aria-current`), navigation changes page/URL/active item, unbuilt sections say so and list their real endpoints, 404 page with working link, mobile menu (open, focus moves to close button, Escape, backdrop, X, closes after choosing a link), backend status online / database unavailable / offline and click-to-recheck.
+- `api/client.test.js` (4) — error normalisation of the backend's `{"error":{code,message,details}}` format, non-JSON errors, timeouts vs. network failures; `/api` base URL.
+
+The `/health` call is replaced by a test double in these unit tests. The real wiring was checked separately on 2026-12-10:
+real backend (temporary MongoDB) on :5000 + Vite on :5173 → `/health` and `/api/auth/me` (401 JSON) answered by the backend
+through the proxy; deep link `/invoices` served; screenshots at 1366 px and a true 390 px viewport (headless Edge) showed the
+intended desktop and mobile layouts. jsdom does not apply CSS, so the production CSS was checked for the custom utilities
+(`w-sidebar`, `h-topbar`, `bg-brand-*`, …).
 
 ### Integration (`backend/scripts/integration-check.js`)
 Real Express app + in-memory MongoDB + real ai-service over HTTP, using the synthetic fixture
