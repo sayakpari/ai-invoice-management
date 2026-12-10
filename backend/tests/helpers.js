@@ -114,7 +114,8 @@ function extractionResult(invoice = sampleInvoice(), extra = {}) {
     method: 'llm_vision',
     model: 'test-model',
     confidence: 0.93,
-    fieldConfidence: { invoiceNumber: 0.98, grandTotal: 0.97 },
+    // Same shape the real ai-service returns: dotted field paths (regression: Mongoose Map rejected these).
+    fieldConfidence: { invoiceNumber: 0.98, grandTotal: 0.97, 'vendor.name': 0.9, 'vendor.gstin': 0.6 },
     uncertainFields: [],
     warnings: [],
     documentText: `TAX INVOICE ${invoice.vendor?.name} ${invoice.invoiceNumber} Steel rods 12mm`,

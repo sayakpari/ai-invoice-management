@@ -48,6 +48,7 @@ describe('extraction → review → verify workflow', () => {
     expect(inv.extraction.raw.grandTotal).toBe(1180000);
     expect(inv.extraction.method).toBe('llm_vision');
     expect(inv.validation.status).toBe('passed');
+    expect(inv.extraction.fieldConfidence).toEqual({ invoiceNumber: 0.98, grandTotal: 0.97, 'vendor.name': 0.9, 'vendor.gstin': 0.6 });
     expect(inv.paymentStatus).toBeNull(); // not a financial record until verified
     expect(h.aiClient.extract).toHaveBeenCalledTimes(1);
   });

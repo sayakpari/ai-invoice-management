@@ -78,7 +78,7 @@ function serializeDetail(inv, payments = []) {
       method: ex.method || null,
       model: ex.model || null,
       confidence: ex.confidence ?? null,
-      fieldConfidence: ex.fieldConfidence ? Object.fromEntries(ex.fieldConfidence) : {},
+      fieldConfidence: Object.fromEntries((ex.fieldConfidence || []).map((f) => [f.field, f.confidence])),
       uncertainFields: ex.uncertainFields || [],
       warnings: ex.warnings || [],
       raw: ex.raw ? toWire(ex.raw) : null,
@@ -167,7 +167,10 @@ async function processInvoice(invoiceId) {
     inv.set('extraction.method', result.method);
     inv.set('extraction.model', result.model || null);
     inv.set('extraction.confidence', typeof result.confidence === 'number' ? result.confidence : null);
-    inv.set('extraction.fieldConfidence', result.fieldConfidence || {});
+    inv.set('extraction.fieldConfidence', Object.entries(result.fieldConfidence || {})
+      .filter(([, c]) => typeof c === 'number' && c >= 0 && c <= 1)
+      .slice(0, 100)
+      .map(([field, confidence]) => ({ field: String(field).slice(0, 80), confidence })));
     inv.set('extraction.uncertainFields', (result.uncertainFields || []).slice(0, 100));
     inv.set('extraction.warnings', (result.warnings || []).slice(0, 50).map(String));
     inv.set('extraction.raw', data);

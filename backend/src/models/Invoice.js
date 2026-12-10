@@ -98,7 +98,8 @@ const invoiceSchema = new Schema(
       method: { type: String, enum: ['llm_vision', 'pdf_text', 'ocr', 'manual', null], default: null },
       model: String,
       confidence: Number, // 0..1 overall
-      fieldConfidence: { type: Map, of: Number, default: undefined },
+      // Array (not a Map): field paths contain dots ("vendor.gstin"), which Mongoose Map keys forbid.
+      fieldConfidence: { type: [new Schema({ field: { type: String, maxlength: 80 }, confidence: { type: Number, min: 0, max: 1 } }, { _id: false })], default: [] },
       uncertainFields: { type: [String], default: [] },
       warnings: { type: [String], default: [] },
       raw: { type: invoiceDataSchema, default: undefined }, // ORIGINAL AI output — never edited
