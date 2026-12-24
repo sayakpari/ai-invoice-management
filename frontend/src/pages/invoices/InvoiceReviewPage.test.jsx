@@ -234,6 +234,12 @@ describe('review screen', () => {
     expect(backend.calls('POST /invoices/r6/reprocess')).toHaveLength(1);
   });
 
+  test('a verified invoice with a balance links to recording a payment for it', async () => {
+    await open(invoiceDetail({ id: 'v1', status: 'verified', paymentStatus: 'partially_paid', verifiedAt: '2026-12-24T05:00:00.000Z', amountPaid: 180000, balance: 1000000 }));
+    expect(screen.getByRole('link', { name: 'Record a payment' })).toHaveAttribute('href', '/payments?record=v1');
+    expect(screen.getByText(/balance ₹10,000.00/)).toBeInTheDocument();
+  });
+
   test('an unknown or other business\'s invoice shows "not found"', async () => {
     installInvoice(invoiceDetail({ id: 'mine' }));
     await renderSignedIn(backend, '/invoices/someone-elses');

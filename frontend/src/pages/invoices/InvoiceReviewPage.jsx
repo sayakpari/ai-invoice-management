@@ -300,7 +300,10 @@ export default function InvoiceReviewPage() {
             <Alert type="info">Rejected{detail.rejectedReason ? `: ${detail.rejectedReason}` : ''}. Rejected invoices cannot be edited and never count in totals.</Alert>
           )}
           {detail.status === 'verified' && (
-            <Alert type="success">Verified {formatDateTime(detail.verifiedAt)}. Edits are still possible; the totals and the vendor are updated when you save.</Alert>
+            <Alert type="success">
+              Verified {formatDateTime(detail.verifiedAt)}. Edits are still possible; the totals and the vendor are updated when you save.
+              {detail.balance > 0 && <> <Link to={`/payments?record=${detail.id}`} className="font-medium underline">Record a payment</Link> (balance {formatINR(detail.balance)}).</>}
+            </Alert>
           )}
 
           {!isBusy(detail.status) && <ReviewWarnings detail={detail} />}

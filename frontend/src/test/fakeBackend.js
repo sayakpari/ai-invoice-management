@@ -114,6 +114,8 @@ export function installFakeBackend() {
     reset(key) { overrides.delete(key); },
     issueTokenFor(email = DEMO.user.email) { return issue(email); },
     revokeAll(email = DEMO.user.email) { accounts.get(email).tokenVersion += 1; },
+    /** Change the signed-in demo user (e.g. { role: 'accountant' }) before rendering. */
+    setUser(changes, email = DEMO.user.email) { const a = accounts.get(email); a.user = { ...a.user, ...changes }; },
     calls(key) { return requests.filter((r) => r.key === key); },
   };
 }

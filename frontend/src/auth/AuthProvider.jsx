@@ -96,11 +96,20 @@ export function AuthProvider({ children }) {
   }, []);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
+
+  /** After a password change the backend revokes old tokens and returns a new session: keep the user signed in. */
+  const replaceSession = useCallback((payload) => startSession(payload), [startSession]);
+  /** Profile / business edits: update what the shell shows without a reload. */
+  const updateUser = useCallback((changes) => setState((s) => ({
+    ...s,
+    user: changes.user ? { ...s.user, ...changes.user } : s.user,
+    business: changes.business ? { ...s.business, ...changes.business } : s.business,
+  })), []);
   const clearNotice = useCallback(() => setNotice(null), []);
 
   const value = useMemo(
-    () => ({ ...state, notice, login, register, logout, retry, clearNotice }),
-    [state, notice, login, register, logout, retry, clearNotice],
+    () => ({ ...state, notice, login, register, logout, retry, clearNotice, replaceSession, updateUser }),
+    [state, notice, login, register, logout, retry, clearNotice, replaceSession, updateUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -54,8 +54,31 @@ Updated after every phase. "Verified" means a test or a command proved it; anyth
 - Tests: `backend/tests/gst.test.js` (13, includes isolation and formula injection),
   `frontend/src/pages/dashboard/DashboardPage.test.jsx` (9). API docs updated (`docs/openapi.yaml`).
 
+### Phase 5 — Remaining placeholders
+- Placeholders found: Vendors, Payments, AI Assistant, Notifications, Settings. The backend supports all five,
+  so all five were built; none were removed. `PlannedPage.jsx` was deleted and `routes.jsx` now throws if a
+  navigation entry has no screen.
+- Vendors: list (search, sort, ₹ totals, overdue count) and detail (stats, their invoices, edit contact details).
+  `frontend/src/pages/vendors/`.
+- Payments: history with method/date filters and total, "Record payment" (invoice picker with balance, ₹ amount
+  checked against the balance, DD/MM/YYYY date, method, reference), owner-only delete with confirmation;
+  the review screen links verified invoices to it (`/payments?record=<id>`). `frontend/src/pages/payments/`.
+- AI Assistant: conversations list, suggestions, answers with exact figures and a table linking to invoices,
+  errors keep the question. Numbers come from the database (backend chatService). `frontend/src/pages/assistant/`.
+- Notifications: unread marking, mark one / all read, unread filter, links to the invoice and to the GST portal.
+  `frontend/src/pages/notifications/`.
+- Settings (`#gst-filing` link from the dashboard works): business profile, GST filing reminders (days before,
+  returns + due day, reset to defaults), reminder emails + document retention, my account, change password
+  (keeps this tab signed in with the new session), team (invite — shows the one-time link when email is not set
+  up —, role, deactivate, remove). Accountants see business settings read-only. `frontend/src/pages/settings/`.
+- Tests: vendors (6), payments (7), assistant (4), notifications (4), settings (7), review link (1), shell test
+  now checks every section opens its real screen (7 cases, replacing the single placeholder test);
+  backend isolation test for notifications, team, profile and Excel export (`backend/tests/isolation.test.js`).
+
 ## Pending
-- Phase 5 remaining placeholders · Phase 6 AI evaluation · Phase 7 launch preparation.
+- Phase 6 AI evaluation · Phase 7 launch preparation.
+- Known: the frontend bundle is one 526 KB file (161 KB gzipped); Vite warns about size. Splitting by route is possible later.
+- Known: "Record payment" lists up to 100 unpaid + 100 part-paid invoices.
 
 ## Next
-- Phase 5: remaining placeholder screens.
+- Phase 6: AI evaluation script with 5 fictional invoices.

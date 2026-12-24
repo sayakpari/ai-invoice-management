@@ -100,6 +100,30 @@ describe('cross-business access is denied', () => {
     expect(login.status).toBe(400);
   });
 
+  test('notifications, team, profile and Excel exports never include another business\'s data', async () => {
+    const note = await h.models.Notification.create({ businessId: A.business.id, type: 'payment_overdue', title: 'A only', message: 'Secret to Alpha', dedupeKey: `iso:${Date.now()}` });
+    const listB = await request(app).get('/api/notifications').set(h.auth(B.token));
+    expect(listB.status).toBe(200);
+    expect(listB.body.items).toHaveLength(0);
+    expect(listB.body.unread).toBe(0);
+    expect((await request(app).put(`/api/notifications/${note._id}/read`).set(h.auth(B.token))).status).toBe(404);
+    expect((await request(app).put('/api/notifications/read-all').set(h.auth(B.token))).body.updated).toBe(0);
+    const listA = await request(app).get('/api/notifications').set(h.auth(A.token));
+    expect(listA.body.items.map((n) => n.title)).toContain('A only');
+    expect(listA.body.items.find((n) => n.title === 'A only').read).toBe(false); // B's read-all touched nothing
+
+    const team = await request(app).get('/api/business/team').set(h.auth(B.token));
+    expect(team.body.items.map((u) => u.email)).toEqual([B.user.email]);
+    const prof = await request(app).get('/api/business/profile').set(h.auth(B.token));
+    expect(prof.body.name).toBe('Beta Stores');
+
+    const xlsB = await request(app).get('/api/exports/invoices.xlsx').set(h.auth(B.token));
+    expect(xlsB.status).toBe(200);
+    expect(xlsB.headers['x-export-rows']).toBe('0');
+    const xlsA = await request(app).get('/api/exports/invoices.xlsx').set(h.auth(A.token));
+    expect(xlsA.headers['x-export-rows']).toBe('1');
+  });
+
   test('B cannot open A\'s AI conversation', async () => {
     h.aiClient.plan.mockResolvedValue({ plan: { intent: 'outstanding' }, planner: 'rules' });
     const chat = await request(app).post('/api/ai/chat').set(h.auth(A.token)).send({ message: 'How much do I owe?' });
