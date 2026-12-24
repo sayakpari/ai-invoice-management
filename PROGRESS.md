@@ -75,10 +75,21 @@ Updated after every phase. "Verified" means a test or a command proved it; anyth
   now checks every section opens its real screen (7 cases, replacing the single placeholder test);
   backend isolation test for notifications, team, profile and Excel export (`backend/tests/isolation.test.js`).
 
+### Phase 6 — AI evaluation
+- `ai-service/evaluation/run_eval.py` compares extraction output with correct answers and reports accuracy per
+  field (17 fields, including taxes, round-off, discount and line items), lists every mismatch, and writes
+  `evaluation/results/<engine>.md|json`. 5 clearly fictional sample invoices with answers in `evaluation/samples/`.
+- **Gemini: Not run** (no `GEMINI_API_KEY`). `evaluation/results/gemini.md` says so and contains no numbers.
+- Rule-based fallback (offline, real run): 85 / 85 fields on these 5 clean digital samples. This does not
+  measure Gemini, and real scans and photos will score lower.
+- Tests: `ai-service/tests/test_evaluation.py` (6): samples add up and GSTINs are valid, strict matching,
+  scoring counts mistakes, "Not run" without a key, and a silent fallback is never counted as a Gemini result.
+
 ## Pending
-- Phase 6 AI evaluation · Phase 7 launch preparation.
+- Phase 7 launch preparation.
+- Needs a key: run `uv run python -m evaluation.run_eval --engine gemini` once `GEMINI_API_KEY` is set.
 - Known: the frontend bundle is one 526 KB file (161 KB gzipped); Vite warns about size. Splitting by route is possible later.
 - Known: "Record payment" lists up to 100 unpaid + 100 part-paid invoices.
 
 ## Next
-- Phase 6: AI evaluation script with 5 fictional invoices.
+- Phase 7: linting, GitHub Actions, deployment config, demo data, README.

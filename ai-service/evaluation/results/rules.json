@@ -1,0 +1,360 @@
+{
+  "engine": "rules",
+  "ranAt": "2026-12-24 16:47",
+  "sampleCount": 5,
+  "status": "ran",
+  "score": {
+    "fields": {
+      "vendor.name": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "vendor.gstin": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "customer.name": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "customer.gstin": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "invoiceNumber": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "invoiceDate": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "dueDate": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "taxableValue": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "cgst": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "sgst": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "igst": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "cess": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "discount": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "roundOff": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "grandTotal": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "items.count": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      },
+      "items.lineAmounts": {
+        "correct": 5,
+        "total": 5,
+        "accuracy": 1.0
+      }
+    },
+    "overall": {
+      "correct": 85,
+      "total": 85,
+      "accuracy": 1.0
+    },
+    "samplesFullyCorrect": 5,
+    "mismatches": []
+  },
+  "errors": [],
+  "details": {
+    "inv-01-intrastate": {
+      "method": "pdf_text",
+      "seconds": 0.25,
+      "output": {
+        "vendor": {
+          "name": "Fictional Paper Supplies",
+          "gstin": "27FICTA0001A1ZA",
+          "address": null,
+          "email": null,
+          "phone": null
+        },
+        "customer": {
+          "name": "Demo Buyer Traders",
+          "gstin": "27BUYRG0007G1ZK",
+          "address": null,
+          "email": null,
+          "phone": null
+        },
+        "invoiceNumber": "FPS/2026/0142",
+        "invoiceDate": "2026-11-03",
+        "dueDate": "2026-12-03",
+        "paymentTerms": null,
+        "poNumber": null,
+        "placeOfSupply": "27-Maharashtra",
+        "currency": "INR",
+        "subtotal": null,
+        "discount": null,
+        "taxableValue": 1500000,
+        "cgst": 135000,
+        "sgst": 135000,
+        "igst": null,
+        "cess": null,
+        "otherCharges": null,
+        "roundOff": null,
+        "grandTotal": 1770000,
+        "items": [
+          {
+            "description": "A4 copier paper (ream)",
+            "hsnSac": "4802",
+            "quantity": 40.0,
+            "unit": null,
+            "unitPrice": 30000,
+            "taxRate": null,
+            "taxableValue": 1200000,
+            "lineTotal": null
+          },
+          {
+            "description": "Box files",
+            "hsnSac": "4820",
+            "quantity": 25.0,
+            "unit": null,
+            "unitPrice": 12000,
+            "taxRate": null,
+            "taxableValue": 300000,
+            "lineTotal": null
+          }
+        ]
+      }
+    },
+    "inv-02-interstate": {
+      "method": "pdf_text",
+      "seconds": 0.0,
+      "output": {
+        "vendor": {
+          "name": "Sample Circuit Works",
+          "gstin": "29SAMPC0003C1Z0",
+          "address": null,
+          "email": null,
+          "phone": null
+        },
+        "customer": {
+          "name": "Demo Buyer Traders",
+          "gstin": "27BUYRG0007G1ZK",
+          "address": null,
+          "email": null,
+          "phone": null
+        },
+        "invoiceNumber": "SCW-0087",
+        "invoiceDate": "2026-11-15",
+        "dueDate": null,
+        "paymentTerms": "Net 30 days",
+        "poNumber": null,
+        "placeOfSupply": "27-Maharashtra",
+        "currency": "INR",
+        "subtotal": null,
+        "discount": null,
+        "taxableValue": 3700000,
+        "cgst": null,
+        "sgst": null,
+        "igst": 666000,
+        "cess": null,
+        "otherCharges": null,
+        "roundOff": null,
+        "grandTotal": 4366000,
+        "items": [
+          {
+            "description": "Network switch 24-port",
+            "hsnSac": "8517",
+            "quantity": 2.0,
+            "unit": null,
+            "unitPrice": 1850000,
+            "taxRate": null,
+            "taxableValue": 3700000,
+            "lineTotal": null
+          }
+        ]
+      }
+    },
+    "inv-03-discount": {
+      "method": "pdf_text",
+      "seconds": 0.0,
+      "output": {
+        "vendor": {
+          "name": "Not-Real Textiles",
+          "gstin": "24NOTRD0004D1Z7",
+          "address": null,
+          "email": null,
+          "phone": null
+        },
+        "customer": {
+          "name": "Demo Buyer Traders",
+          "gstin": "27BUYRG0007G1ZK",
+          "address": null,
+          "email": null,
+          "phone": null
+        },
+        "invoiceNumber": "NRT/26-27/311",
+        "invoiceDate": "2026-11-20",
+        "dueDate": "2027-01-20",
+        "paymentTerms": null,
+        "poNumber": null,
+        "placeOfSupply": "27-Maharashtra",
+        "currency": "INR",
+        "subtotal": 2226000,
+        "discount": 26000,
+        "taxableValue": 2200000,
+        "cgst": null,
+        "sgst": null,
+        "igst": 110000,
+        "cess": null,
+        "otherCharges": null,
+        "roundOff": null,
+        "grandTotal": 2310000,
+        "items": [
+          {
+            "description": "Cotton fabric (metre)",
+            "hsnSac": "5208",
+            "quantity": 120.0,
+            "unit": null,
+            "unitPrice": 18550,
+            "taxRate": null,
+            "taxableValue": 2226000,
+            "lineTotal": null
+          }
+        ]
+      }
+    },
+    "inv-04-roundoff": {
+      "method": "pdf_text",
+      "seconds": 0.0,
+      "output": {
+        "vendor": {
+          "name": "Demo Catering Services",
+          "gstin": "27DEMOB0002B1ZH",
+          "address": null,
+          "email": null,
+          "phone": null
+        },
+        "customer": {
+          "name": "Demo Buyer Traders",
+          "gstin": "27BUYRG0007G1ZK",
+          "address": null,
+          "email": null,
+          "phone": null
+        },
+        "invoiceNumber": "DCS-2026-1201",
+        "invoiceDate": "2026-12-01",
+        "dueDate": "2026-12-15",
+        "paymentTerms": null,
+        "poNumber": null,
+        "placeOfSupply": "27-Maharashtra",
+        "currency": "INR",
+        "subtotal": null,
+        "discount": null,
+        "taxableValue": 843711,
+        "cgst": 21093,
+        "sgst": 21093,
+        "igst": null,
+        "cess": null,
+        "otherCharges": null,
+        "roundOff": 3,
+        "grandTotal": 885900,
+        "items": [
+          {
+            "description": "Office lunch catering",
+            "hsnSac": "996334",
+            "quantity": 37.0,
+            "unit": null,
+            "unitPrice": 22803,
+            "taxRate": null,
+            "taxableValue": 843711,
+            "lineTotal": null
+          }
+        ]
+      }
+    },
+    "inv-05-cess": {
+      "method": "pdf_text",
+      "seconds": 0.0,
+      "output": {
+        "vendor": {
+          "name": "Pretend Beverages",
+          "gstin": "07TESTF0006F1Z7",
+          "address": null,
+          "email": null,
+          "phone": null
+        },
+        "customer": {
+          "name": "Example Corner Store",
+          "gstin": null,
+          "address": null,
+          "email": null,
+          "phone": null
+        },
+        "invoiceNumber": "PB/DL/5521",
+        "invoiceDate": "2026-12-05",
+        "dueDate": "2027-01-04",
+        "paymentTerms": null,
+        "poNumber": null,
+        "placeOfSupply": "27-Maharashtra",
+        "currency": "INR",
+        "subtotal": null,
+        "discount": null,
+        "taxableValue": 9600000,
+        "cgst": null,
+        "sgst": null,
+        "igst": 2688000,
+        "cess": 1152000,
+        "otherCharges": null,
+        "roundOff": null,
+        "grandTotal": 13440000,
+        "items": [
+          {
+            "description": "Aerated drink (case of 24)",
+            "hsnSac": "2202",
+            "quantity": 200.0,
+            "unit": null,
+            "unitPrice": 48000,
+            "taxRate": null,
+            "taxableValue": 9600000,
+            "lineTotal": null
+          }
+        ]
+      }
+    }
+  }
+}

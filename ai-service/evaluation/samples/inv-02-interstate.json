@@ -1,0 +1,42 @@
+{
+  "id": "inv-02-interstate",
+  "about": "Inter-state supply Karnataka to Maharashtra, IGST 18%, one item, month-name date, no due date.",
+  "lines": [
+    "Sample Circuit Works",
+    "FICTIONAL SAMPLE - not a real business or invoice",
+    "12 Pretend Tech Park, Bengaluru, Karnataka 560000",
+    "GSTIN: 29SAMPC0003C1Z0",
+    "TAX INVOICE",
+    "Invoice No: SCW-0087",
+    "Invoice Date: 15-Nov-2026",
+    "Payment Terms: Net 30 days",
+    "Place of Supply: 27-Maharashtra",
+    "Bill To:",
+    "Demo Buyer Traders",
+    "GSTIN: 27BUYRG0007G1ZK",
+    "Description                 HSN    Qty   Rate       Amount",
+    "Network switch 24-port      8517   2     18,500.00  37,000.00",
+    "Taxable Value: 37,000.00",
+    "IGST @ 18%: 6,660.00",
+    "Grand Total: 43,660.00"
+  ],
+  "expected": {
+    "vendor.name": "Sample Circuit Works",
+    "vendor.gstin": "29SAMPC0003C1Z0",
+    "customer.name": "Demo Buyer Traders",
+    "customer.gstin": "27BUYRG0007G1ZK",
+    "invoiceNumber": "SCW-0087",
+    "invoiceDate": "2026-11-15",
+    "dueDate": null,
+    "taxableValue": 3700000,
+    "cgst": null,
+    "sgst": null,
+    "igst": 666000,
+    "cess": null,
+    "discount": null,
+    "roundOff": null,
+    "grandTotal": 4366000,
+    "items.count": 1,
+    "items.lineAmounts": [3700000]
+  }
+}

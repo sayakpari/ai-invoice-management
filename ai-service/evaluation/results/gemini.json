@@ -1,0 +1,7 @@
+{
+  "engine": "gemini",
+  "ranAt": "2026-12-24 16:47",
+  "sampleCount": 5,
+  "status": "not_run",
+  "reason": "GEMINI_API_KEY is not set, so Gemini was not called."
+}
