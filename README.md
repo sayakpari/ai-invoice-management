@@ -99,6 +99,9 @@ $env:DEMO_PASSWORD='<choose one: 8+ characters, a letter and a number>'
 npm run seed:demo            # add -- --reset to replace an earlier demo
 Remove-Item Env:DEMO_PASSWORD
 ```
+Start the AI service first: every demo invoice goes through the real GST validation rules (the seed prints
+"GST validation: 13 passed"). If the AI service is not running, the seed still works but warns how many invoices
+could not be checked; start it and run again with `-- --reset`.
 It creates 13 invoices across 6 months (paid, part paid, unpaid, overdue, due soon, awaiting review, rejected), 6
 vendors, payments, reminders, an owner and an accountant. Sign in as `owner@demo.invalid`,
 `accountant@demo.invalid` or `other@demo.invalid` (a second business, to show the separation).
@@ -124,7 +127,7 @@ key; Gemini with one).
 
 ## Testing and lint
 ```powershell
-cd backend;    npm run lint; npm test; npm run docs:check   # 125 tests; OpenAPI vs routes
+cd backend;    npm run lint; npm test; npm run docs:check   # 127 tests; OpenAPI vs routes
 cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 104 tests ("python -m pytest": pytest.exe may be blocked on Windows)
 cd frontend;   npm run lint; npm test; npm run build        # 142 tests (Vitest + Testing Library)
 ```

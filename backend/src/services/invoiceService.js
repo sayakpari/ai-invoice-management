@@ -525,6 +525,6 @@ async function remove(user, id, ctx) {
 }
 
 module.exports = {
-  runtime, upload, processInvoice, recoverStaleProcessing, reprocess, list, get, getDocument, update, verify, reject, remove,
+  runtime, upload, processInvoice, runValidation, recoverStaleProcessing, reprocess, list, get, getDocument, update, verify, reject, remove,
   paymentStatusFor, isOverdue, serializeSummary, buildListFilter,
 };

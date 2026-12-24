@@ -8,7 +8,8 @@
  * Creates two businesses (to show that each only sees its own data), an owner and an accountant, 11 invoices
  * across 6 months (paid, part paid, unpaid, overdue, due soon, awaiting review, rejected), vendors, payments
  * and the reminder notifications. Everything goes through the app's own services, so totals, vendors and
- * payment statuses are computed exactly as for real data.
+ * payment statuses are computed exactly as for real data. Each invoice is checked by the AI service's real GST
+ * validation rules (start the AI service first; otherwise the seed says how many could not be checked).
  *
  * Safety:
  *  - refuses NODE_ENV=production, and any MongoDB that is not on this machine unless --allow-remote is given;
@@ -67,6 +68,7 @@ const INVOICES_2 = [
   { v: 'circuits', no: 'SCW-R-902', ageDays: 12, item: ['Copper wire (90 m coil)', '8544', 20, 2400], rate: 18 },
 ];
 
+const STATE_NAMES = { 27: 'Maharashtra', 33: 'Tamil Nadu' };
 const paise = (rupees) => Math.round(rupees * 100);
 const pct = (base, rate) => Math.round((base * rate) / 100);
 
@@ -90,7 +92,7 @@ function buildInvoice(spec, business, today) {
     invoiceDate,
     dueDate: addDays(invoiceDate, 30),
     paymentTerms: 'Net 30',
-    placeOfSupply: `${business.gstin.slice(0, 2)}`,
+    placeOfSupply: `${STATE_NAMES[business.gstin.slice(0, 2)] || 'State'} (${business.gstin.slice(0, 2)})`,
     subtotal: taxable,
     taxableValue: taxable,
     cgst, sgst, igst, cess,
@@ -161,7 +163,7 @@ async function removeDemo() {
 async function createInvoices(owner, business, specs, today) {
   const user = { id: String(owner._id), businessId: business._id, role: 'owner', email: owner.email };
   const ctx = { user };
-  const counts = { verified: 0, review: 0, rejected: 0, payments: 0 };
+  const counts = { verified: 0, review: 0, rejected: 0, payments: 0, validation: {} };
   for (const spec of specs) {
     const data = buildInvoice(spec, business, today);
     const pdf = documentFor(data);
@@ -173,9 +175,13 @@ async function createInvoices(owner, business, specs, today) {
       document: { ...stored, originalName: `${spec.no.replace(/[^\w-]+/g, '_')}.pdf`, mimeType: 'application/pdf', size: pdf.length, sha256: storage.sha256(pdf) },
       extraction: { method: 'manual', warnings: ['Demo data: entered by the seed script, not read by AI'], processedAt: new Date() },
       data,
-      validation: { status: 'unavailable', issues: [], checkedAt: new Date() },
+      validation: { status: 'pending', issues: [], checkedAt: null },
       notes: 'Fictional demo invoice',
     });
+    // Same GST checks as a real upload (AI service /v1/validate); 'unavailable' only if it cannot be reached.
+    await invoiceService.runValidation(inv);
+    await inv.save();
+    counts.validation[inv.validation.status] = (counts.validation[inv.validation.status] || 0) + 1;
     if (spec.state === 'review') { counts.review += 1; continue; }
     if (spec.state === 'rejected') {
       await invoiceService.reject(user, inv._id, { reason: spec.reason }, ctx);
@@ -225,6 +231,7 @@ async function seedDemo({ password, reset = false, now = new Date() }) {
     vendors: await Vendor.countDocuments({ businessId: { $in: [b1._id, b2._id] } }),
     notifications: await Notification.countDocuments({ businessId: { $in: [b1._id, b2._id] } }),
     reminderRun: reminders ? Object.keys(reminders) : [],
+    validation: [c1, c2].reduce((acc, c) => { for (const [k, n] of Object.entries(c.validation)) acc[k] = (acc[k] || 0) + n; return acc; }, {}),
   };
 }
 
@@ -245,6 +252,10 @@ async function main(argv = process.argv.slice(2)) {
     console.log('Demo data created (fictional companies only):');
     for (const b of summary.businesses) console.log(`  ${b.name}: ${b.verified} verified, ${b.review} awaiting review, ${b.rejected} rejected, ${b.payments} payments`);
     console.log(`  ${summary.vendors} vendors, ${summary.notifications} notifications`);
+    console.log(`  GST validation: ${Object.entries(summary.validation).map(([k, n]) => `${n} ${k}`).join(', ')}`);
+    if (summary.validation.unavailable) {
+      console.log(`  WARNING: ${summary.validation.unavailable} invoices could not be checked because the AI service at ${env.AI_SERVICE_URL} did not answer. Start it and run again with --reset.`);
+    }
     console.log(`Sign in with ${summary.logins.join(', ')} and the DEMO_PASSWORD you chose.`);
   } finally {
     await disconnectDB();

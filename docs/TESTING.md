@@ -32,7 +32,7 @@ cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
 
 | Suite | Result |
 |---|---|
-| Backend (`node:test`) | **125 / 125 passed**; ESLint 0 errors |
+| Backend (`node:test`) | **127 / 127 passed**; ESLint 0 errors |
 | AI service (pytest) | **104 / 104 passed** (includes 6 evaluation-harness tests); ruff: all checks passed |
 | Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** (2026-12-24) |
 | Frontend (Vitest + React Testing Library) | **142 / 142 passed**; production build OK; ESLint 0 errors, 16 warnings |

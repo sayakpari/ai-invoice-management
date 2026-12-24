@@ -75,6 +75,34 @@ describe('demo seed', () => {
     expect(summary.notifications).toBeGreaterThan(0);
   });
 
+  test('every demo invoice gets a real GST validation result, not "could not run"', async () => {
+    h.aiClient.validate.mockResolvedValue({ status: 'warnings', issues: [{ code: 'DEMO_CHECK', severity: 'warning', message: 'checked', field: null }] });
+    const summary = await seedDemo({ password: PW });
+    expect(h.aiClient.validate).toHaveBeenCalledTimes(13);
+    // Same call as a real upload: canonical invoice data plus the buyer's own GSTIN as context.
+    const [invoice, context] = h.aiClient.validate.mock.calls[0];
+    expect(invoice).toMatchObject({ invoiceNumber: 'FPS/D/101', vendor: { gstin: '27FICTA0001A1ZA' }, placeOfSupply: 'Maharashtra (27)' });
+    expect(context.businessGstin).toBe('27BUYRG0007G1ZK');
+    expect(summary.validation).toEqual({ warnings: 13 });
+
+    const { Invoice } = h.models;
+    const all = await Invoice.find({}).lean();
+    expect(all).toHaveLength(13);
+    expect(all.every((i) => i.validation.status === 'warnings' && i.validation.issues[0].code === 'DEMO_CHECK' && i.validation.checkedAt)).toBe(true);
+
+    // The review screen therefore shows the check's result, not "GST validation could not run".
+    const owner = await login(DEMO.owner.email);
+    const review = (await request(app).get('/api/invoices?status=review_required').set(h.auth(owner))).body.items[0];
+    const detail = (await request(app).get(`/api/invoices/${review.id}`).set(h.auth(owner))).body;
+    expect(detail.validation.status).toBe('warnings');
+  });
+
+  test('if the AI service is down, the seed still works and reports how many invoices could not be checked', async () => {
+    h.aiClient.validate.mockRejectedValue(Object.assign(new Error('connect ECONNREFUSED'), { status: 503 }));
+    const summary = await seedDemo({ password: PW });
+    expect(summary.validation).toEqual({ unavailable: 13 });
+  });
+
   test('re-running needs --reset, which replaces only the demo data', async () => {
     const real = await h.registerOwner({ businessName: 'Someone Real Ltd' });
     await h.createVerifiedInvoice(real.token);

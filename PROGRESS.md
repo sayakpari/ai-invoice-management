@@ -103,11 +103,12 @@ Updated after every phase. "Verified" means a test or a command proved it; anyth
   so the generic check moved to status 500 and a new check covers 502/503/504.
 - Demo data: `backend/scripts/seedDemo.js` (`npm run seed:demo`), fictional companies only, created through the real
   services; refuses production, non-local databases and cloud storage unless `--allow-remote`; only deletes demo data.
-  Tests `backend/tests/seed.test.js` (3).
+  Each demo invoice goes through the real GST validation (AI service `/v1/validate`), like an upload; checked against
+  the real AI service: 13 of 13 passed. Tests `backend/tests/seed.test.js` (5).
 - README: features, architecture, setup, demo data, 2-minute demo script, testing, deployment, limitations.
 
 ### Final check (2026-12-24, latest run)
-- Tests: backend 125/125, AI service 104/104, frontend 142/142. Lint: 0 errors in all three parts (frontend 16
+- Tests: backend 127/127 (after the demo validation fix), AI service 104/104, frontend 142/142. Lint: 0 errors in all three parts (frontend 16
   warnings). Frontend build OK. API docs check 52/52 operations. Backend ↔ AI service integration 19/19.
 - Headless Edge against the **production build** (served with fallback to `index.html`, like Vercel), real backend,
   real AI service without a Gemini key, temporary in-memory MongoDB: **18/18 passed** — register, upload, review,
@@ -124,7 +125,6 @@ Updated after every phase. "Verified" means a test or a command proved it; anyth
 ## Known limitations
 - Frontend ships as one 526 KB file (161 KB gzipped).
 - "Record payment" lists up to 100 unpaid + 100 part-paid invoices.
-- Demo invoices show "GST validation could not run" (they are not sent to the AI service).
 
 ## Next
 - Owner decisions above; then a first real deployment and the post-deployment checklist in `docs/DEPLOYMENT.md`.
