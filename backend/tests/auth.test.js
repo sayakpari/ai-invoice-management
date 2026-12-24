@@ -96,6 +96,10 @@ describe('password reset & change', () => {
     expect(forgot.status).toBe(200);
     const link = spy.mock.calls[0][0].text.match(/https?:\/\/\S+/)[0];
     const token = new URL(link).searchParams.get('token');
+    // Contract with the frontend page frontend/src/pages/auth/ResetPasswordPage.jsx (route /reset-password).
+    expect(new URL(link).pathname).toBe('/reset-password');
+    expect(new URL(link).searchParams.get('email')).toBe(o.email);
+    expect(token).toMatch(/^[a-f0-9]{64}$/);
     spy.mockRestore();
 
     const bad = await request(app).post('/api/auth/reset-password').send({ email: o.email, token: 'a'.repeat(64), password: 'NewPassw0rd' });

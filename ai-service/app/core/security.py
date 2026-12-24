@@ -10,8 +10,8 @@ async def require_internal_key(x_internal_key: str | None = Header(default=None)
     settings = get_settings()
     expected = settings.internal_api_key
     if not expected:
-        if settings.is_production:
+        if not settings.is_dev_or_test:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "INTERNAL_API_KEY is not configured")
-        return  # development convenience: no key configured => open locally
+        return  # explicit ENVIRONMENT=development/test only: no key configured => open locally
     if not x_internal_key or not hmac.compare_digest(x_internal_key, expected):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid internal API key")

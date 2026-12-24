@@ -159,5 +159,5 @@ async function createVerifiedInvoice(token, invoice = sampleInvoice()) {
 module.exports = {
   fn, spyOn, expect, describe, test, before, after, beforeEach,
   app, request, startDb, stopDb, clearDb, registerOwner, addMember, auth, GSTIN, makeGstin,
-  PDF_BYTES, PNG_BYTES, sampleInvoice, extractionResult, resetAiMock, uploadInvoice, createVerifiedInvoice, aiClient, models,
+  PDF_BYTES, PNG_BYTES, sampleInvoice, extractionResult, resetAiMock, uniquePdf, uploadInvoice, createVerifiedInvoice, aiClient, models,
 };

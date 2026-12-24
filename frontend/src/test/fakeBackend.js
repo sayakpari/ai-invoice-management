@@ -13,6 +13,9 @@ export const DEMO = {
   password: 'Secur3pass',
 };
 
+/** The only reset token the fake accepts (real tokens are 64 hex characters). */
+export const RESET_TOKEN = 'a'.repeat(64);
+
 export function installFakeBackend() {
   const requests = [];
   const accounts = new Map([[DEMO.user.email, { ...DEMO, tokenVersion: 0 }]]);
@@ -50,6 +53,14 @@ export function installFakeBackend() {
     'GET /auth/me': ({ headers }) => {
       const acc = authUser(headers);
       return acc ? { status: 200, data: { user: acc.user, business: acc.business } } : err(401, 'UNAUTHORIZED', 'Invalid or expired token');
+    },
+    'POST /auth/forgot-password': () => ({ status: 200, data: { sent: true } }),
+    'POST /auth/reset-password': ({ body }) => {
+      const acc = accounts.get(String(body.email).toLowerCase());
+      if (!acc || body.token !== RESET_TOKEN) return err(400, 'BAD_REQUEST', 'Reset link is invalid or has expired');
+      acc.password = body.password;
+      acc.tokenVersion += 1; // the real backend revokes every session
+      return { status: 200, data: { reset: true } };
     },
     'POST /auth/logout': ({ headers }) => {
       const acc = authUser(headers);

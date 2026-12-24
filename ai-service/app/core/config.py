@@ -1,4 +1,5 @@
 """Service configuration, loaded from environment variables (and ai-service/.env in development)."""
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -10,7 +11,9 @@ class Settings(BaseSettings):
         env_file=Path(__file__).resolve().parents[2] / ".env", env_file_encoding="utf-8", extra="ignore"
     )
 
-    environment: str = "development"
+    # Must be set EXPLICITLY to "development" or "test" to run without INTERNAL_API_KEY.
+    # Missing or any other value (e.g. "production", "staging") requires a real key.
+    environment: str = ""
     # Shared secret the Node backend sends in X-Internal-Key. Required in production.
     internal_api_key: str | None = None
 
@@ -39,6 +42,27 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @property
+    def is_dev_or_test(self) -> bool:
+        return self.environment.lower() in ("development", "test")
+
+    def config_errors(self) -> list[str]:
+        """Problems that must stop the service from starting (empty list = OK)."""
+        errors = []
+        if not self.is_dev_or_test and not is_real_secret(self.internal_api_key, 16):
+            errors.append(
+                "INTERNAL_API_KEY must be a random value of at least 16 characters "
+                "(or set ENVIRONMENT=development for local work)"
+            )
+        return errors
+
+
+_PLACEHOLDER = re.compile(r"change[-_ ]?me|replace[-_ ]?me|your[-_ ]|placeholder|example|insecure|^x+$", re.I)
+
+
+def is_real_secret(value: str | None, min_length: int) -> bool:
+    return bool(value) and len(value) >= min_length and not _PLACEHOLDER.search(value)
 
 
 @lru_cache

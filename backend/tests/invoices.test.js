@@ -31,6 +31,26 @@ describe('upload validation', () => {
     expect(none.status).toBe(400);
   });
 
+  test('if the invoice record cannot be saved, the stored file is deleted (no orphans)', async () => {
+    const fsp = require('fs/promises');
+    const path = require('path');
+    const env = require('../src/config/env');
+    const listFiles = async () => {
+      const dir = path.join(env.LOCAL_STORAGE_DIR, String(O.business.id));
+      return fsp.readdir(dir).catch(() => []);
+    };
+    const before = await listFiles();
+    const spy = h.spyOn(h.models.Invoice, 'create').mockRejectedValueOnce(new Error('database write failed'));
+    try {
+      const res = await upload(h.uniquePdf(), 'a.pdf', 'application/pdf');
+      expect(res.status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await listFiles()).toEqual(before);
+    expect(await h.models.Invoice.countDocuments({ businessId: O.business.id })).toBe(0);
+  });
+
   test('rejects files above the size limit', async () => {
     const big = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(11 * 1024 * 1024, 32)]);
     const res = await upload(big, 'big.pdf', 'application/pdf');

@@ -24,6 +24,28 @@ export function validateLogin({ email, password }) {
   return errors;
 }
 
+/** New password rules (backend validators/common.js): 8–128 chars with a letter and a digit, typed twice. */
+function checkNewPassword(password, confirmPassword) {
+  const errors = {};
+  if (password.length < 8) errors.password = 'Password must be at least 8 characters';
+  else if (password.length > 128) errors.password = 'Password is too long';
+  else if (!/[A-Za-z]/.test(password)) errors.password = 'Password must contain a letter';
+  else if (!/\d/.test(password)) errors.password = 'Password must contain a number';
+
+  if (!confirmPassword) errors.confirmPassword = 'Please re-enter your password';
+  else if (confirmPassword !== password) errors.confirmPassword = 'Passwords do not match';
+  return errors;
+}
+
+export function validateForgot({ email }) {
+  const e = checkEmail(email);
+  return e ? { email: e } : {};
+}
+
+export function validateReset({ password, confirmPassword }) {
+  return checkNewPassword(password, confirmPassword);
+}
+
 /** Register: name 1–120, password 8–128 with a letter and a digit, business name 2–200, optional GSTIN. */
 export function validateRegister({ name, email, password, confirmPassword, businessName, gstin }) {
   const errors = {};
@@ -33,13 +55,7 @@ export function validateRegister({ name, email, password, confirmPassword, busin
   const e = checkEmail(email);
   if (e) errors.email = e;
 
-  if (password.length < 8) errors.password = 'Password must be at least 8 characters';
-  else if (password.length > 128) errors.password = 'Password is too long';
-  else if (!/[A-Za-z]/.test(password)) errors.password = 'Password must contain a letter';
-  else if (!/\d/.test(password)) errors.password = 'Password must contain a number';
-
-  if (!confirmPassword) errors.confirmPassword = 'Please re-enter your password';
-  else if (confirmPassword !== password) errors.confirmPassword = 'Passwords do not match';
+  Object.assign(errors, checkNewPassword(password, confirmPassword));
 
   if (businessName.trim().length < 2) errors.businessName = 'Business name must be at least 2 characters';
   else if (businessName.trim().length > 200) errors.businessName = 'Business name must be at most 200 characters';

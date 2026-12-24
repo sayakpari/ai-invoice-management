@@ -137,12 +137,23 @@ function background(fn, label) {
 async function upload(user, file, ctx) {
   const sha256 = storage.sha256(file.buffer);
   const stored = await storage.save(file.buffer, { businessId: user.businessId.toString(), mimeType: file.detectedMime });
-  const invoice = await Invoice.create({
-    businessId: user.businessId,
-    uploadedBy: user.id,
-    status: 'uploaded',
-    document: { provider: stored.provider, key: stored.key, originalName: file.safeName, mimeType: file.detectedMime, size: file.size, sha256 },
-  });
+  let invoice;
+  try {
+    invoice = await Invoice.create({
+      businessId: user.businessId,
+      uploadedBy: user.id,
+      status: 'uploaded',
+      document: { provider: stored.provider, key: stored.key, originalName: file.safeName, mimeType: file.detectedMime, size: file.size, sha256 },
+    });
+  } catch (err) {
+    // No record points at the stored file, so nothing could ever serve or delete it: remove it now.
+    try {
+      await storage.remove(stored.provider, stored.key);
+    } catch (cleanupErr) {
+      logger.error('Orphaned document could not be deleted', { provider: stored.provider, key: stored.key, err: cleanupErr.message });
+    }
+    throw err;
+  }
   await activity.log(ctx, 'invoice.uploaded', { entityType: 'Invoice', entityId: invoice._id, summary: `Uploaded ${file.safeName}` });
   await background(() => processInvoice(invoice._id), 'Invoice processing');
   const fresh = await Invoice.findById(invoice._id);

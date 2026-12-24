@@ -87,3 +87,35 @@ def test_production_refuses_to_run_without_internal_key(client, monkeypatch):
     monkeypatch.setattr(s, "internal_api_key", None)
     monkeypatch.setattr(s, "environment", "production")
     assert client.post("/v1/validate", json={"invoice": {}}).status_code == 503
+
+
+def test_service_refuses_to_start_without_key_unless_explicit_dev_or_test(monkeypatch):
+    import pytest
+
+    from app.api.app import create_app
+    from app.core.config import Settings
+
+    def settings(**kw):
+        return Settings(_env_file=None, **kw)
+
+    for env in ("", "production", "staging"):
+        s = settings(environment=env, internal_api_key=None)
+        monkeypatch.setattr("app.api.app.get_settings", lambda s=s: s)
+        with pytest.raises(RuntimeError, match="INTERNAL_API_KEY"):
+            create_app()
+
+    for bad in ("short", "change-me-change-me-please"):
+        assert settings(environment="production", internal_api_key=bad).config_errors()
+
+    assert settings(environment="production", internal_api_key="9d2f4a7c1e8b5d3a77").config_errors() == []
+    for env in ("development", "test", "Development"):
+        assert settings(environment=env, internal_api_key=None).config_errors() == []
+
+
+def test_key_is_enforced_when_environment_is_missing(client, monkeypatch):
+    from app.core.config import get_settings
+
+    s = get_settings()
+    monkeypatch.setattr(s, "internal_api_key", None)
+    monkeypatch.setattr(s, "environment", "")
+    assert client.post("/v1/validate", json={"invoice": {}}).status_code == 503

@@ -4,6 +4,8 @@ import NotFoundPage from './pages/NotFoundPage';
 import RouteErrorPage from './pages/RouteErrorPage';
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
+import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
+import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import { RequireAuth, PublicOnlyRoute } from './auth/RouteGuards';
 import { NAV_ITEMS } from './config/navigation';
 
@@ -11,7 +13,8 @@ import { NAV_ITEMS } from './config/navigation';
  * Route table (React Router "data router" style: plain objects).
  * Exported separately from main.jsx so tests can render the same routes in memory.
  *
- *   /login, /register      → only for signed-out users (PublicOnlyRoute)
+ *   /login, /register, /forgot-password → only for signed-out users (PublicOnlyRoute)
+ *   /reset-password        → emailed reset / invite link, open to everyone
  *   everything else        → only for signed-in users (RequireAuth), inside the app shell
  *
  * Route objects without a `path` are "layout routes": they wrap their children without
@@ -26,8 +29,11 @@ export const routes = [
         children: [
           { path: '/login', element: <LoginPage /> },
           { path: '/register', element: <RegisterPage /> },
+          { path: '/forgot-password', element: <ForgotPasswordPage /> },
         ],
       },
+      // Opened from an emailed link: works whether or not someone is signed in in this tab.
+      { path: '/reset-password', element: <ResetPasswordPage /> },
       {
         element: <RequireAuth />,
         children: [
