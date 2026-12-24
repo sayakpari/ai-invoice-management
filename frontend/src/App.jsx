@@ -1,5 +1,6 @@
 import { RouterProvider } from 'react-router/dom';
 import { AuthProvider } from './auth/AuthProvider';
+import ServerWakeBanner from './components/ServerWakeBanner';
 
 /**
  * AuthProvider sits OUTSIDE the router so the signed-in state survives page changes and every
@@ -9,6 +10,7 @@ import { AuthProvider } from './auth/AuthProvider';
 export default function App({ router }) {
   return (
     <AuthProvider>
+      <ServerWakeBanner />
       <RouterProvider router={router} />
     </AuthProvider>
   );
