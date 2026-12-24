@@ -126,7 +126,7 @@ key; Gemini with one).
 ```powershell
 cd backend;    npm run lint; npm test; npm run docs:check   # 125 tests; OpenAPI vs routes
 cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 104 tests ("python -m pytest": pytest.exe may be blocked on Windows)
-cd frontend;   npm run lint; npm test; npm run build        # 134 tests (Vitest + Testing Library)
+cd frontend;   npm run lint; npm test; npm run build        # 142 tests (Vitest + Testing Library)
 ```
 Real backend ↔ AI service check (both running with the same key): `cd backend; npm run test:integration`.
 Extraction accuracy: `cd ai-service; uv run python -m evaluation.run_eval --engine gemini` (needs a key) or
@@ -139,7 +139,15 @@ free plan) and `frontend/vercel.json` (the frontend on Vercel). Production uses 
 storage; the backend refuses to start with local file storage in production. Step by step:
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
+- **Refreshing any page works:** `vercel.json` sends every path that is not a real file to `index.html`, so
+  `/invoices/<id>` or `/settings` reload instead of giving a 404 (checked locally on the production build; on Vercel
+  itself: Not verified).
+- **Sleeping server:** the free Render plan stops the backend when idle; the first request then takes up to a minute.
+  The app shows "The server is waking up…" on any screen when a request is slow or the host answers 502/503/504, and
+  retries safe (GET) requests for up to 90 seconds. Saves, payments and uploads are never retried automatically.
+
 ## Limitations
+- **Not verified:** GitHub Actions has never run (nothing pushed); no deployment exists.
 - **Not verified against real services:** Gemini (extraction, chat, embeddings), Tesseract OCR, Atlas Vector Search,
   Cloudinary and SMTP email. The code paths are tested with fakes only.
 - **AI accuracy is unknown** for Gemini: the evaluation harness exists but has not been run (no key). The

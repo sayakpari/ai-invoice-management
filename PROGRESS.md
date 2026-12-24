@@ -93,25 +93,38 @@ Updated after every phase. "Verified" means a test or a command proved it; anyth
   `Date.now()` during render, unused lint directives removed.
 - GitHub Actions `.github/workflows/ci.yml`: lint, tests and build for backend (plus the API docs check), AI service
   and frontend on every push and pull request. No secrets used. **Not run on GitHub yet** (not pushed).
-- Deployment config: `render.yaml` (backend + AI service, free plan, generated secrets, Cloudinary storage) and
-  `frontend/vercel.json` (SPA rewrites, security headers). `docs/DEPLOYMENT.md` gains a Blueprint quick path and the
-  correct `VITE_API_BASE_URL` name. **Not deployed or verified.**
+- Deployment config: `render.yaml` (backend + AI service, free plan, generated secrets, Cloudinary storage required
+  in production) and `frontend/vercel.json` (every non-file path goes to `index.html`, so refreshing any page works;
+  security headers). `docs/DEPLOYMENT.md` has a Blueprint quick path. **Not deployed: Not verified on Render/Vercel.**
+- Sleeping server: slow requests (over 4 s) and host 502/503/504 answers show "The server is waking up…" on every
+  screen; GET requests retry for up to 90 s, other requests never retry. `frontend/src/api/serverWake.js`,
+  `api/client.js`, `components/ServerWakeBanner.jsx`; tests `frontend/src/api/serverWake.test.jsx` (7).
+  One older test (`api/client.test.js`) expected a body-less 502 to say "status 502"; that case now means "waking up",
+  so the generic check moved to status 500 and a new check covers 502/503/504.
 - Demo data: `backend/scripts/seedDemo.js` (`npm run seed:demo`), fictional companies only, created through the real
   services; refuses production, non-local databases and cloud storage unless `--allow-remote`; only deletes demo data.
   Tests `backend/tests/seed.test.js` (3).
-- README rewritten: features, architecture, setup, demo data, 2-minute demo script, testing, deployment, limitations.
+- README: features, architecture, setup, demo data, 2-minute demo script, testing, deployment, limitations.
 
-### Final check (2026-12-24)
-- Backend 125/125, AI service 104/104, frontend 134/134 tests; lint 0 errors in all three parts; frontend build OK;
-  API docs check 52/52 operations; real backend ↔ AI service integration 19/19.
-- App run locally (temporary in-memory MongoDB, no Gemini key) and driven in headless Edge: register, upload, review,
-  verify, dashboard, both Excel exports, phone width, keyboard, demo data, payments, assistant, settings, isolation:
-  **16/16 passed** (details in `docs/TESTING.md`). Two dashboard layout bugs found by screenshot were fixed.
+### Final check (2026-12-24, latest run)
+- Tests: backend 125/125, AI service 104/104, frontend 142/142. Lint: 0 errors in all three parts (frontend 16
+  warnings). Frontend build OK. API docs check 52/52 operations. Backend ↔ AI service integration 19/19.
+- Headless Edge against the **production build** (served with fallback to `index.html`, like Vercel), real backend,
+  real AI service without a Gemini key, temporary in-memory MongoDB: **18/18 passed** — register, upload, review,
+  verify, dashboard, both Excel exports, phone width, keyboard, refresh of 8 screens, sleeping-server banner (via a
+  proxy that holds requests 9 s), demo data, vendors, payments, assistant, settings, isolation. Details in
+  `docs/TESTING.md`.
+- Gemini evaluation: Not run (no key).
 
-## Pending
-- Needs a key: run `uv run python -m evaluation.run_eval --engine gemini` once `GEMINI_API_KEY` is set.
-- Known: the frontend bundle is one 526 KB file (161 KB gzipped); Vite warns about size. Splitting by route is possible later.
-- Known: "Record payment" lists up to 100 unpaid + 100 part-paid invoices.
+## Pending (needs the owner)
+- Gemini key → run `uv run python -m evaluation.run_eval --engine gemini`.
+- MongoDB Atlas, Cloudinary, optional SMTP → then deploy with `render.yaml` + Vercel (Not verified until done).
+- Push the branch so GitHub Actions runs (Not verified until then).
+
+## Known limitations
+- Frontend ships as one 526 KB file (161 KB gzipped).
+- "Record payment" lists up to 100 unpaid + 100 part-paid invoices.
+- Demo invoices show "GST validation could not run" (they are not sent to the AI service).
 
 ## Next
-- Needs the owner: Gemini key (then run the evaluation), Cloudinary, MongoDB Atlas, SMTP, push to GitHub (CI), deploy.
+- Owner decisions above; then a first real deployment and the post-deployment checklist in `docs/DEPLOYMENT.md`.
