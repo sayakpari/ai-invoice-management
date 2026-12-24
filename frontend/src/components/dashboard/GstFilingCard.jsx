@@ -24,8 +24,8 @@ export default function GstFilingCard({ filing }) {
                   Due <span className="font-medium tabular-nums text-slate-900">{formatDate(i.dueDate)}</span>
                   {' · '}{i.daysLeft === 0 ? 'today' : i.daysLeft === 1 ? 'tomorrow' : `in ${i.daysLeft} days`}
                 </p>
+                <Badge tone={i.remind ? 'warning' : 'neutral'} className="mt-1.5">Confirm on the GST portal</Badge>
               </div>
-              <Badge tone={i.remind ? 'warning' : 'neutral'}>Confirm on the GST portal</Badge>
             </li>
           ))}
         </ul>

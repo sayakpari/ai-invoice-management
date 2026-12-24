@@ -101,11 +101,17 @@ Updated after every phase. "Verified" means a test or a command proved it; anyth
   Tests `backend/tests/seed.test.js` (3).
 - README rewritten: features, architecture, setup, demo data, 2-minute demo script, testing, deployment, limitations.
 
+### Final check (2026-12-24)
+- Backend 125/125, AI service 104/104, frontend 134/134 tests; lint 0 errors in all three parts; frontend build OK;
+  API docs check 52/52 operations; real backend ↔ AI service integration 19/19.
+- App run locally (temporary in-memory MongoDB, no Gemini key) and driven in headless Edge: register, upload, review,
+  verify, dashboard, both Excel exports, phone width, keyboard, demo data, payments, assistant, settings, isolation:
+  **16/16 passed** (details in `docs/TESTING.md`). Two dashboard layout bugs found by screenshot were fixed.
+
 ## Pending
-- Final check: run the app locally end to end.
 - Needs a key: run `uv run python -m evaluation.run_eval --engine gemini` once `GEMINI_API_KEY` is set.
 - Known: the frontend bundle is one 526 KB file (161 KB gzipped); Vite warns about size. Splitting by route is possible later.
 - Known: "Record payment" lists up to 100 unpaid + 100 part-paid invoices.
 
 ## Next
-- Final check and report.
+- Needs the owner: Gemini key (then run the evaluation), Cloudinary, MongoDB Atlas, SMTP, push to GitHub (CI), deploy.

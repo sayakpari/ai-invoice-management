@@ -32,11 +32,26 @@ cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
 
 | Suite | Result |
 |---|---|
-| Backend (`node:test`) | **100 / 100 passed** |
-| AI service (pytest) | **96 / 96 passed** (validation 17, extraction 21, OCR 12, chat 28, API 11, contract 7) |
-| Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** |
-| Frontend (Vitest + React Testing Library) | **47 / 47 passed**; production build OK; real-browser checks: shell 17 / 17, authentication 20 / 20 |
-| OpenAPI consistency (`docs:check`) | **49 / 49 operations match**, 269 `$ref`s resolved |
+| Backend (`node:test`) | **125 / 125 passed**; ESLint 0 errors |
+| AI service (pytest) | **104 / 104 passed** (includes 6 evaluation-harness tests); ruff: all checks passed |
+| Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** (2026-12-24) |
+| Frontend (Vitest + React Testing Library) | **134 / 134 passed**; production build OK; ESLint 0 errors, 16 warnings |
+| OpenAPI consistency (`docs:check`) | **52 / 52 operations match**, 287 `$ref`s resolved |
+| Real-browser end-to-end (2026-12-24) | **16 / 16 checks passed**, see below |
+
+**Real-browser end-to-end check (2026-12-24, 16 / 16).** Real AI service (no Gemini key), real backend, temporary
+in-memory MongoDB, Vite dev server, headless Microsoft Edge driven through the DevTools protocol (real mouse clicks
+and typing). Checked: register a business; upload `backend/tests/fixtures/sample-invoice.pdf` and the AI service
+reads it (rule-based) to *Needs review*; review screen shows the PDF beside the fields; edit, then **Save and verify**;
+dashboard shows ₹ amounts and GST by month; **GST summary** and **invoice list** Excel files download and contain the
+expected sheets; no sideways scrolling at 390 px on dashboard, invoices, review, payments, settings and assistant;
+Tab reaches the navigation and Enter follows the link; sign in as the demo owner (`npm run seed:demo`); vendor list and
+detail; record a part payment (remaining balance correct); AI assistant answers "Which invoices are overdue?" from the
+database; notifications and GST filing settings load; a second business sees only its own 2 invoices and gets
+"Invoice not found" for the first business's invoice URL; no unexpected browser console errors.
+Two dashboard layout bugs found by screenshot were fixed (chart legend overlapping the top axis label; filing
+reminder card squeezing its text).
+**Not verified:** Gemini, OCR, Cloudinary, SMTP, Atlas Vector Search, GitHub Actions on GitHub, any deployment.
 
 ## What is covered
 
