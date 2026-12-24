@@ -10,9 +10,11 @@ import { RequireAuth, PublicOnlyRoute } from './auth/RouteGuards';
 import { NAV_ITEMS } from './config/navigation';
 import InvoicesPage from './pages/invoices/InvoicesPage';
 import InvoiceReviewPage from './pages/invoices/InvoiceReviewPage';
+import DashboardPage from './pages/dashboard/DashboardPage';
 
 /** Screens that are built. Any navigation entry not listed here still renders PlannedPage. */
 const PAGES = {
+  '/': <DashboardPage />,
   '/invoices': <InvoicesPage />,
 };
 

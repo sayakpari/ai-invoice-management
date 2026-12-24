@@ -6,6 +6,7 @@ const authService = require('./authService');
 const activity = require('./activityService');
 const { normalizeGstin } = require('../utils/gstin');
 const logger = require('../utils/logger');
+const gstFiling = require('./gstFilingService');
 
 function toProfile(b) {
   return {
@@ -20,6 +21,7 @@ function toProfile(b) {
     settings: {
       documentRetentionDays: b.settings?.documentRetentionDays ?? null,
       reminderEmailsEnabled: Boolean(b.settings?.reminderEmailsEnabled),
+      gstFiling: gstFiling.settingsFor(b),
     },
     createdAt: b.createdAt,
   };
@@ -43,6 +45,12 @@ async function updateProfile(businessId, input, ctx) {
   if (settings) {
     if ('documentRetentionDays' in settings) b.settings.documentRetentionDays = settings.documentRetentionDays;
     if ('reminderEmailsEnabled' in settings) b.settings.reminderEmailsEnabled = settings.reminderEmailsEnabled;
+    if (settings.gstFiling) {
+      const g = settings.gstFiling;
+      if ('enabled' in g) b.set('settings.gstFiling.enabled', g.enabled);
+      if ('remindDaysBefore' in g) b.set('settings.gstFiling.remindDaysBefore', g.remindDaysBefore);
+      if ('returns' in g) b.set('settings.gstFiling.returns', g.returns.length ? g.returns : undefined); // [] = back to defaults
+    }
   }
   await b.save();
   await activity.log(ctx, 'business.updated', { entityType: 'Business', entityId: b._id, summary: 'Business profile updated' });

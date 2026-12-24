@@ -4,7 +4,8 @@
  * of the caller's business. The LLM is never involved in computing any total.
  */
 const mongoose = require('mongoose');
-const { Invoice, Payment } = require('../models');
+const { Invoice, Payment, Business } = require('../models');
+const gstFiling = require('./gstFilingService');
 const { todayIST, addDays, startOfMonth } = require('../utils/dates');
 const activity = require('./activityService');
 const { serializeSummary } = require('./invoiceService');
@@ -101,7 +102,11 @@ async function gstBreakdown(businessId, { from, to } = {}) {
   return { cgst: x.cgst, sgst: x.sgst, igst: x.igst, cess: x.cess, totalTax: x.cgst + x.sgst + x.igst + x.cess, taxableValue: x.taxable, invoiceCount: x.count };
 }
 
-/** Monthly invoiced amount, invoice count, GST and payments for the last N months (gaps filled with 0). */
+/**
+ * Monthly figures for the last N months (gaps filled with 0), by INVOICE DATE, verified invoices only:
+ * invoiced amount, invoice count, payments, taxable value, and GST split into CGST, SGST, IGST and cess
+ * (`gst` = their sum, kept for older clients).
+ */
 async function monthly(businessId, { months = 12 } = {}, today = todayIST()) {
   const bid = oid(businessId);
   const start = startOfMonth(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - (months - 1), 1)));
@@ -114,6 +119,11 @@ async function monthly(businessId, { months = 12 } = {}, today = todayIST()) {
           invoiced: { $sum: { $ifNull: ['$data.grandTotal', 0] } },
           count: { $sum: 1 },
           gst: { $sum: { $add: [{ $ifNull: ['$data.cgst', 0] }, { $ifNull: ['$data.sgst', 0] }, { $ifNull: ['$data.igst', 0] }, { $ifNull: ['$data.cess', 0] }] } },
+          cgst: { $sum: { $ifNull: ['$data.cgst', 0] } },
+          sgst: { $sum: { $ifNull: ['$data.sgst', 0] } },
+          igst: { $sum: { $ifNull: ['$data.igst', 0] } },
+          cess: { $sum: { $ifNull: ['$data.cess', 0] } },
+          taxable: { $sum: { $ifNull: ['$data.taxableValue', 0] } },
         },
       },
     ]),
@@ -129,7 +139,18 @@ async function monthly(businessId, { months = 12 } = {}, today = todayIST()) {
     const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1));
     const key = d.toISOString().slice(0, 7);
     const r = invMap.get(key);
-    out.push({ month: key, invoiced: r?.invoiced || 0, invoiceCount: r?.count || 0, gst: r?.gst || 0, paid: payMap.get(key) || 0 });
+    out.push({
+      month: key,
+      invoiced: r?.invoiced || 0,
+      invoiceCount: r?.count || 0,
+      taxableValue: r?.taxable || 0,
+      cgst: r?.cgst || 0,
+      sgst: r?.sgst || 0,
+      igst: r?.igst || 0,
+      cess: r?.cess || 0,
+      gst: r?.gst || 0,
+      paid: payMap.get(key) || 0,
+    });
   }
   return out;
 }
@@ -169,7 +190,7 @@ async function dueList(businessId, { kind, days = 7, limit = 10 }, today = today
 
 async function overview(businessId) {
   const today = todayIST();
-  const [s, gst, gstThisMonth, monthlySeries, topVendors, upcoming, overdue, recent, activityRows] = await Promise.all([
+  const [s, gst, gstThisMonth, monthlySeries, topVendors, upcoming, overdue, recent, activityRows, business] = await Promise.all([
     summary(businessId, today),
     gstBreakdown(businessId),
     gstBreakdown(businessId, { from: startOfMonth(today), to: today }),
@@ -179,6 +200,7 @@ async function overview(businessId) {
     dueList(businessId, { kind: 'overdue' }, today),
     Invoice.find({ businessId }).sort({ createdAt: -1 }).limit(6).lean(),
     activity.listForBusiness(businessId, { limit: 10 }),
+    Business.findById(businessId).select('gstin settings').lean(),
   ]);
   return {
     asOf: today.toISOString().slice(0, 10),
@@ -190,8 +212,14 @@ async function overview(businessId) {
     upcomingPayments: upcoming,
     overdueInvoices: overdue,
     recentInvoices: recent.map(serializeSummary),
+    gstFiling: gstFiling.forBusiness(business, today),
     recentActivity: activityRows.map((a) => ({ id: String(a._id), action: a.action, summary: a.summary || null, user: a.userId?.name || null, createdAt: a.createdAt })),
   };
 }
 
-module.exports = { overview, summary, monthly, vendors, gstBreakdown, dueList };
+async function gstFilingFor(businessId, today = todayIST()) {
+  const business = await Business.findById(businessId).select('gstin settings').lean();
+  return gstFiling.forBusiness(business, today);
+}
+
+module.exports = { overview, summary, monthly, vendors, gstBreakdown, dueList, gstFilingFor };

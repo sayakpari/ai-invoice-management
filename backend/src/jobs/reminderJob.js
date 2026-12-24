@@ -17,7 +17,8 @@
 const { Invoice, Business, User, Notification } = require('../models');
 const notifications = require('../services/notificationService');
 const emailService = require('../services/emailService');
-const { todayIST, daysBetween, toDateOnlyString } = require('../utils/dates');
+const { todayIST, daysBetween, toDateOnlyString, toDisplayDate } = require('../utils/dates');
+const gstFiling = require('../services/gstFilingService');
 const { formatINR } = require('../utils/money');
 const logger = require('../utils/logger');
 
@@ -91,6 +92,40 @@ async function createReminders(now = new Date()) {
   return { created, skippedDuplicates: skipped };
 }
 
+const monthName = (period) => new Date(`${period}-01T00:00:00Z`).toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/**
+ * GST filing reminders: for each business WITH a GSTIN and reminders enabled, an in-app notification
+ * (and email, if the business and user opted in) when a return is due within remindDaysBefore days.
+ * One reminder per (return, tax period, due date) thanks to the dedupeKey.
+ */
+async function createGstFilingReminders(now = new Date()) {
+  const today = todayIST(now);
+  let created = 0;
+  let skipped = 0;
+  const cursor = Business.find({ gstin: { $exists: true, $nin: [null, ''] }, 'settings.gstFiling.enabled': { $ne: false } })
+    .select('gstin settings').lean().cursor();
+  for await (const business of cursor) {
+    const due = gstFiling.upcoming(gstFiling.settingsFor(business), today).filter((i) => i.remind);
+    if (!due.length) continue;
+    const recipients = business.settings?.reminderEmailsEnabled ? await emailRecipients(business._id) : [];
+    for (const item of due) {
+      const when = item.daysLeft === 0 ? 'today' : item.daysLeft === 1 ? 'tomorrow' : `in ${item.daysLeft} days`;
+      const res = await notifications.create({
+        businessId: business._id,
+        type: 'gst_filing_due',
+        title: `${item.code} due ${when} (${toDisplayDate(item.dueDate)})`,
+        message: `${item.label} for ${monthName(item.period)} is due on ${toDisplayDate(item.dueDate)} according to your reminder settings. Confirm on the GST portal: dates can change.`,
+        dedupeKey: `gst:${item.code}:${item.period}:${item.dueDate}`,
+        email: recipients.length ? { status: 'pending', attempts: 0, nextAttemptAt: new Date(), recipients } : { status: 'not_requested' },
+      });
+      if (res.created) created += 1;
+      else skipped += 1;
+    }
+  }
+  return { created, skippedDuplicates: skipped };
+}
+
 /** Send pending/failed reminder emails with retry + exponential backoff. */
 async function processEmailQueue(now = new Date()) {
   const due = await Notification.find({
@@ -113,7 +148,7 @@ async function processEmailQueue(now = new Date()) {
     try {
       const result = await emailService.send({
         to: claimed.email.recipients.join(','),
-        subject: `[Payment reminder] ${claimed.title}`,
+        subject: `[${claimed.type === 'gst_filing_due' ? 'GST filing reminder' : 'Payment reminder'}] ${claimed.title}`,
         text: `${claimed.message}\n\nThis reminder was sent because email reminders are enabled for your business in AI Invoice Intelligence settings.`,
       });
       if (result.delivered) {
@@ -139,9 +174,10 @@ async function processEmailQueue(now = new Date()) {
 
 async function run(now = new Date()) {
   const reminders = await createReminders(now);
+  const gstReminders = await createGstFilingReminders(now);
   const emails = await processEmailQueue(now);
-  logger.info('Reminder job finished', { ...reminders, ...emails });
-  return { reminders, emails };
+  logger.info('Reminder job finished', { ...reminders, gstReminders, ...emails });
+  return { reminders, gstReminders, emails };
 }
 
-module.exports = { run, createReminders, processEmailQueue, stageFor };
+module.exports = { run, createReminders, createGstFilingReminders, processEmailQueue, stageFor };

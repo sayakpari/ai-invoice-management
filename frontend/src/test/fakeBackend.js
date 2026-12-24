@@ -100,7 +100,7 @@ export function installFakeBackend() {
       ? await found.handler({ body, headers, config, params, id: found.id, user: authUser(headers) })
       : err(404, 'NOT_FOUND', 'Route not found');
     if (result === 'NETWORK_ERROR') throw new AxiosError('Network Error', 'ERR_NETWORK', config, {});
-    const response = { ...result, statusText: '', headers: {}, config, request: {} };
+    const response = { ...result, statusText: '', headers: result.headers || {}, config, request: {} };
     if (result.status >= 400) {
       throw new AxiosError(`Request failed with status code ${result.status}`, AxiosError.ERR_BAD_REQUEST, config, {}, response);
     }

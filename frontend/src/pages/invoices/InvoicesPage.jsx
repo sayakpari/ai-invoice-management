@@ -10,6 +10,8 @@ import EmptyState from '../../components/ui/EmptyState';
 import Pagination from '../../components/ui/Pagination';
 import { Loading, LoadError } from '../../components/ui/LoadState';
 import UploadPanel from '../../components/invoices/UploadPanel';
+import ExportButton from '../../components/invoices/ExportButton';
+import { exportInvoices } from '../../api/exports';
 import { StatusBadge, PaymentBadge, STATUS_INFO, PAYMENT_INFO, isBusy } from '../../components/invoices/StatusBadges';
 import { listInvoices } from '../../api/invoices';
 import { useApiData } from '../../hooks/useApiData';
@@ -80,6 +82,7 @@ export default function InvoicesPage() {
       <PageHeader
         title="Invoices"
         description="Upload invoices, then review what the AI read before they count in your totals."
+        actions={<ExportButton label="Export list to Excel" run={() => exportInvoices({ ...filters, sort: filters.sort || undefined })} />}
       />
 
       <UploadPanel onUploaded={() => reload({ quiet: true })} />

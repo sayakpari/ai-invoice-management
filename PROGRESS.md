@@ -38,9 +38,24 @@ Updated after every phase. "Verified" means a test or a command proved it; anyth
 - Files: `frontend/src/pages/invoices/InvoiceReviewPage.jsx`, `components/invoices/{reviewForm.js,ReviewWarnings.jsx,DocumentViewer.jsx}`,
   `components/ui/Modal.jsx`. Tests: `InvoiceReviewPage.test.jsx` (15), `reviewForm.test.js` (6), `utils/format.test.js` (3).
 
+### Phase 4 — GST dashboard and export
+- Backend: `GET /api/analytics/monthly` now returns CGST, SGST, IGST, cess and taxable value per month
+  (`gst` total kept). `backend/src/services/analyticsService.js`.
+- GST filing reminders (not filing): configurable per business (`settings.gstFiling`: on/off, days before,
+  returns with day of month; defaults GSTR-1 = 11th, GSTR-3B = 20th), `GET /api/analytics/gst-filing`, daily
+  in-app reminder (deduplicated, only for businesses with a GSTIN), always labelled "Confirm on the GST portal".
+  `services/gstFilingService.js`, `jobs/reminderJob.js`.
+- Excel: `GET /api/exports/invoices.xlsx` (same filters as the list) and `GET /api/exports/gst-summary.xlsx`
+  (monthly split + invoice-wise sheet). Formula injection blocked in `utils/spreadsheet.js` (text starting with
+  = + - @ tab CR gets an apostrophe). Library: write-excel-file (maintained, 2 dependencies).
+- Frontend dashboard: tiles (spend, GST this month, outstanding, overdue), review banner, monthly GST stacked chart
+  (validated palette, tooltip on hover/focus) + exact table, filing reminders, top vendors, overdue / due-soon
+  lists, GST summary Excel button; Invoices screen "Export list to Excel" uses the on-screen filters.
+- Tests: `backend/tests/gst.test.js` (13, includes isolation and formula injection),
+  `frontend/src/pages/dashboard/DashboardPage.test.jsx` (9). API docs updated (`docs/openapi.yaml`).
+
 ## Pending
-- Phase 4 GST dashboard + Excel export ·
-  Phase 5 remaining placeholders · Phase 6 AI evaluation · Phase 7 launch preparation.
+- Phase 5 remaining placeholders · Phase 6 AI evaluation · Phase 7 launch preparation.
 
 ## Next
-- Phase 4: GST dashboard, filing reminders and Excel export.
+- Phase 5: remaining placeholder screens.

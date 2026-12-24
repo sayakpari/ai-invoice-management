@@ -9,6 +9,7 @@ const TYPES = [
   'processing_failed',
   'processing_complete',
   'duplicate_detected',
+  'gst_filing_due',
   'system',
 ];
 

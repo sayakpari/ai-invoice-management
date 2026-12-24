@@ -39,4 +39,11 @@ function daysBetween(a, b) {
   return Math.round((b.getTime() - a.getTime()) / 86400000);
 }
 
-module.exports = { todayIST, addDays, parseDateOnly, toDateOnlyString, startOfMonth, daysBetween };
+/** UTC-midnight Date or "YYYY-MM-DD" → "DD/MM/YYYY" (Indian format, for messages). */
+function toDisplayDate(d) {
+  const s = d instanceof Date ? toDateOnlyString(d) : String(d || '');
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+
+module.exports = { todayIST, addDays, parseDateOnly, toDateOnlyString, startOfMonth, daysBetween, toDisplayDate };

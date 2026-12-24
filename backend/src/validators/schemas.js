@@ -33,6 +33,16 @@ const business = {
     settings: z.object({
       documentRetentionDays: z.number().int().min(30).max(3650).nullable().optional(),
       reminderEmailsEnabled: z.boolean().optional(),
+      gstFiling: z.object({
+        enabled: z.boolean().optional(),
+        remindDaysBefore: z.number().int().min(0).max(15).optional(),
+        returns: z.array(z.object({
+          code: z.string().trim().min(1, 'Return name is required').max(20),
+          label: optText(80),
+          dayOfMonth: z.number().int().min(1).max(31),
+          enabled: z.boolean().default(true),
+        }).strict()).max(10).optional(),
+      }).strict().optional(),
     }).strict().optional(),
   }).strict(),
   deleteAccount: z.object({ password: z.string().min(1).max(128), confirm: z.literal('DELETE') }).strict(),
@@ -147,6 +157,11 @@ const analytics = {
   monthly: z.object({ months: z.coerce.number().int().min(1).max(36).default(12) }),
   vendors: z.object({ limit: z.coerce.number().int().min(1).max(50).default(10), dateFrom: dateOnly.optional(), dateTo: dateOnly.optional() }),
 };
+const exportsQuery = {
+  // Same filters as the invoice list (without paging): the export contains what the user is looking at.
+  invoices: invoice.list.omit({ page: true, limit: true }),
+  gstSummary: z.object({ months: z.coerce.number().int().min(1).max(36).default(12) }),
+};
 const admin = {
   users: z.object({ page, limit: limit(25, 100), q: z.string().trim().max(100).optional() }),
   setActive: z.object({ isActive: z.boolean() }).strict(),
@@ -154,4 +169,4 @@ const admin = {
   activity: z.object({ page, limit: limit(50, 200), action: z.string().max(80).optional() }),
 };
 
-module.exports = { auth, business, team, invoice, vendor, payment, ai, notification, analytics, admin };
+module.exports = { auth, business, team, invoice, vendor, payment, ai, notification, analytics, exports: exportsQuery, admin };

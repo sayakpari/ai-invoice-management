@@ -232,6 +232,13 @@ paths:
                   properties:
                     documentRetentionDays: { type: [integer, 'null'], minimum: 30, maximum: 3650, description: null keeps original documents forever }
                     reminderEmailsEnabled: { type: boolean, description: Business-level consent for reminder emails }
+                    gstFiling:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        enabled: { type: boolean }
+                        remindDaysBefore: { type: integer, minimum: 0, maximum: 15 }
+                        returns: { $ref: '#/components/schemas/GstFilingSettings/properties/returns' }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/BusinessProfile' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -683,7 +690,7 @@ paths:
   /analytics/monthly:
     get:
       tags: [Analytics]
-      summary: Monthly invoiced, paid and GST totals
+      summary: Monthly invoiced, paid and GST totals (CGST, SGST, IGST and cess separately)
       parameters:
         - { name: months, in: query, schema: { type: integer, minimum: 1, maximum: 36, default: 12 } }
       responses:
@@ -706,6 +713,55 @@ paths:
           content:
             application/json:
               schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/VendorAnalyticsRow' } } } }
+  /analytics/gst-filing:
+    get:
+      tags: [Analytics]
+      summary: Upcoming GST filing reminders (configurable; confirm on the GST portal)
+      description: 'Permission: analytics:read. Configure with PUT /business/profile settings.gstFiling. This app never files returns.'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/GstFiling' } } } }
+
+  # ------------------------------------------------------------------ exports
+  /exports/invoices.xlsx:
+    get:
+      tags: [Exports]
+      summary: Download the (filtered) invoice list as Excel
+      description: |
+        Permission: invoice:read. Same filters as GET /invoices (no paging), at most 10,000 rows
+        (`X-Export-Truncated: true` when cut). Text cells starting with = + - @ are prefixed with an
+        apostrophe (formula-injection protection). Amounts in rupees, dates DD/MM/YYYY.
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/InvoiceStatus' } }
+        - { name: paymentStatus, in: query, schema: { type: string, enum: [unpaid, partially_paid, paid, overdue] } }
+        - { name: vendorId, in: query, schema: { $ref: '#/components/schemas/ObjectId' } }
+        - { name: dateFrom, in: query, schema: { $ref: '#/components/schemas/Date' } }
+        - { name: dateTo, in: query, schema: { $ref: '#/components/schemas/Date' } }
+        - { name: minAmount, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: maxAmount, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: sort, in: query, schema: { type: string, default: -createdAt } }
+      responses:
+        '200':
+          description: Excel file (attachment)
+          headers:
+            X-Export-Rows: { schema: { type: integer } }
+            X-Export-Truncated: { schema: { type: string, enum: ['true'] } }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /exports/gst-summary.xlsx:
+    get:
+      tags: [Exports]
+      summary: Download the monthly GST summary (verified invoices) as Excel
+      description: 'Permission: analytics:read. Sheets: GST by month (CGST/SGST/IGST/cess + totals), Verified invoices, Read me.'
+      parameters:
+        - { name: months, in: query, schema: { type: integer, minimum: 1, maximum: 36, default: 12 } }
+      responses:
+        '200':
+          description: Excel file (attachment)
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/ValidationError' }
 
   # ------------------------------------------------------------------ AI assistant
   /ai/chat:
@@ -1033,6 +1089,7 @@ components:
           properties:
             documentRetentionDays: { type: [integer, 'null'] }
             reminderEmailsEnabled: { type: boolean }
+            gstFiling: { $ref: '#/components/schemas/GstFilingSettings' }
         createdAt: { type: string, format: date-time }
     ActivityItem:
       type: object
@@ -1269,8 +1326,50 @@ components:
         month: { type: string, example: 2026-11 }
         invoiced: { $ref: '#/components/schemas/Paise' }
         invoiceCount: { type: integer }
-        gst: { $ref: '#/components/schemas/Paise' }
+        taxableValue: { $ref: '#/components/schemas/Paise' }
+        cgst: { $ref: '#/components/schemas/Paise' }
+        sgst: { $ref: '#/components/schemas/Paise' }
+        igst: { $ref: '#/components/schemas/Paise' }
+        cess: { $ref: '#/components/schemas/Paise' }
+        gst: { $ref: '#/components/schemas/Paise', description: cgst + sgst + igst + cess }
         paid: { $ref: '#/components/schemas/Paise' }
+    GstFilingSettings:
+      type: object
+      properties:
+        enabled: { type: boolean, default: true }
+        remindDaysBefore: { type: integer, minimum: 0, maximum: 15, default: 3 }
+        returns:
+          type: array
+          maxItems: 10
+          description: Empty array = back to the defaults (GSTR-1 on the 11th, GSTR-3B on the 20th)
+          items:
+            type: object
+            required: [code, dayOfMonth]
+            properties:
+              code: { type: string, maxLength: 20, example: GSTR-3B }
+              label: { type: string, maxLength: 80 }
+              dayOfMonth: { type: integer, minimum: 1, maximum: 31, description: A day past the month end moves to the last day }
+              enabled: { type: boolean, default: true }
+        usingDefaults: { type: boolean, readOnly: true }
+    GstFiling:
+      type: object
+      description: Reminders only, never official dates — always confirm on the GST portal.
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string, example: GSTR-3B }
+              label: { type: string }
+              period: { type: string, example: 2026-11, description: Tax month the return is for }
+              dueDate: { $ref: '#/components/schemas/Date' }
+              daysLeft: { type: integer }
+              remind: { type: boolean, description: Within remindDaysBefore }
+              confirmOnPortal: { type: boolean, enum: [true] }
+        settings: { $ref: '#/components/schemas/GstFilingSettings' }
+        businessHasGstin: { type: boolean, description: Reminder notifications are only created for businesses with a GSTIN }
+        disclaimer: { type: string }
     VendorAnalyticsRow:
       type: object
       properties:
@@ -1308,6 +1407,7 @@ components:
               amount: { $ref: '#/components/schemas/Paise' }
         gst: { $ref: '#/components/schemas/GstTotals' }
         gstThisMonth: { $ref: '#/components/schemas/GstTotals' }
+        gstFiling: { $ref: '#/components/schemas/GstFiling' }
         monthly: { type: array, items: { $ref: '#/components/schemas/MonthlyRow' }, description: Last 6 months }
         topVendors: { type: array, items: { $ref: '#/components/schemas/VendorAnalyticsRow' } }
         upcomingPayments: { type: array, items: { $ref: '#/components/schemas/InvoiceSummary' } }
@@ -1359,7 +1459,7 @@ components:
         id: { $ref: '#/components/schemas/ObjectId' }
         type:
           type: string
-          enum: [payment_due_soon, payment_due_tomorrow, payment_due_today, payment_overdue, processing_failed, processing_complete, duplicate_detected, system]
+          enum: [payment_due_soon, payment_due_tomorrow, payment_due_today, payment_overdue, processing_failed, processing_complete, duplicate_detected, gst_filing_due, system]
         title: { type: string }
         message: { type: string }
         invoiceId: { type: [string, 'null'] }

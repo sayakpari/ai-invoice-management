@@ -16,6 +16,21 @@ const businessSchema = new mongoose.Schema(
       // (extracted financial data is kept for accounting records).
       documentRetentionDays: { type: Number, min: 30, max: 3650, default: null },
       reminderEmailsEnabled: { type: Boolean, default: false }, // explicit opt-in (consent)
+      // GST filing REMINDERS (services/gstFilingService.js). returns undefined = use the defaults.
+      gstFiling: {
+        enabled: { type: Boolean, default: true },
+        remindDaysBefore: { type: Number, min: 0, max: 15, default: 3 },
+        returns: {
+          type: [{
+            _id: false,
+            code: { type: String, trim: true, maxlength: 20, required: true },
+            label: { type: String, trim: true, maxlength: 80 },
+            dayOfMonth: { type: Number, min: 1, max: 31, required: true },
+            enabled: { type: Boolean, default: true },
+          }],
+          default: undefined,
+        },
+      },
     },
   },
   { timestamps: true },

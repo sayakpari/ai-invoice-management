@@ -12,7 +12,7 @@ import {
 
 export const NAV_ITEMS = [
   {
-    path: '/', label: 'Dashboard', icon: LayoutDashboard, status: 'planned',
+    path: '/', label: 'Dashboard', icon: LayoutDashboard, status: 'ready',
     description: 'Totals, overdue and upcoming payments, GST breakdown and trends for your verified invoices.',
     endpoints: ['GET /api/analytics/overview'],
   },
