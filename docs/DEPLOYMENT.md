@@ -1,20 +1,33 @@
 # Deployment
 
-> **Status: planned — nothing has been deployed yet.** This guide describes the intended setup based on the
-> code's configuration. Each step must be verified when it is first carried out (Phase 11). Hosting providers
+> **Status: config written, nothing deployed or verified.** `render.yaml` (backend + AI service) and
+> `frontend/vercel.json` follow this guide. Each step must be verified when it is first carried out. Hosting providers
 > change their free tiers, limits and prices; check current terms before creating anything, and do not enable a
 > paid plan without deciding to.
 
 ## Target topology
 | Part | Host | Notes |
 |---|---|---|
-| Frontend (React/Vite) | Vercel | Not built yet |
+| Frontend (React/Vite) | Vercel | `frontend/vercel.json` (SPA rewrites, security headers) |
 | Backend API | Render — Node web service | Root `backend/`, start `npm start` |
 | AI service | Render — Python web service | Root `ai-service/` |
 | Database | MongoDB Atlas | Also hosts the vector search index |
 | Documents | Cloudinary (private authenticated assets) | Render instance disks are ephemeral — `local` storage would lose files |
 | Email | Any SMTP provider (Brevo, Resend, SendGrid, …) | Optional |
 | LLM | Google Gemini API | Optional; may be billed |
+
+## Quick path: Render Blueprint + Vercel
+1. Create the MongoDB Atlas cluster and the Cloudinary account first (sections 1 and below); keep their values ready.
+2. Render → **New → Blueprint** → pick this repository. Render reads `render.yaml` and creates `invoice-ai` and
+   `invoice-api` on the **free** plan. It generates `JWT_SECRET` and the shared `INTERNAL_API_KEY`/`AI_SERVICE_KEY`
+   itself, and asks for every value marked `sync: false` (MongoDB URI, Cloudinary, URLs, optional Gemini and SMTP).
+3. After the first deploy, set `AI_SERVICE_URL` on `invoice-api` to the AI service's `https://…onrender.com` URL.
+4. Vercel → import the repository, root directory `frontend`, set `VITE_API_BASE_URL` to the API's URL, deploy.
+5. Put the Vercel URL into `CORS_ORIGINS` and `FRONTEND_URL` on `invoice-api` and redeploy it.
+6. Run the post-deployment checklist (section 5).
+
+The backend refuses to start in production without a real `JWT_SECRET`, `AI_SERVICE_KEY`, `MONGODB_URI` and
+Cloudinary storage, so a half-configured deploy fails loudly instead of losing documents.
 
 ## 1. MongoDB Atlas
 1. Create a project and a cluster; create a database user with a strong generated password.
@@ -71,8 +84,9 @@ Create the platform admin once from a Render shell: `ADMIN_EMAIL=... ADMIN_PASSW
 can be missed. Options: an always-on instance, or an external scheduler that wakes the service and calls
 `POST /api/admin/jobs/run` with an admin token (store that token as a secret in the scheduler).
 
-## 4. Frontend on Vercel (after it is built)
-Root directory `frontend`, build `npm run build`, output `dist`, environment `VITE_API_URL=https://<backend>.onrender.com/api`.
+## 4. Frontend on Vercel
+Root directory `frontend`, build `npm run build`, output `dist` (already in `frontend/vercel.json`), environment
+`VITE_API_BASE_URL=https://<backend>.onrender.com` (no `/api` suffix: the app adds it).
 Add the Vercel URL to `CORS_ORIGINS` and `FRONTEND_URL` on the backend.
 
 ## 5. Post-deployment checklist

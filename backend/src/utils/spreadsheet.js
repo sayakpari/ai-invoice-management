@@ -12,6 +12,7 @@ const RISKY_START = /^[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/;
 
 function safeText(value) {
   if (value === null || value === undefined || value === '') return null;
+  // eslint-disable-next-line no-control-regex -- deliberately strips control characters
   const s = String(value).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''); // invalid in XML
   return RISKY_START.test(s) ? `'${s}` : s;
 }

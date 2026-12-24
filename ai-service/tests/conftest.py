@@ -3,8 +3,8 @@ import io
 import os
 
 import pytest
-from pydantic import ValidationError
 from PIL import Image, ImageDraw
+from pydantic import ValidationError
 
 # Isolate tests from any developer .env (no real keys, known internal key).
 os.environ.update({"GEMINI_API_KEY": "", "INTERNAL_API_KEY": "test-key", "ENVIRONMENT": "test", "TESSERACT_CMD": "definitely-not-installed-tesseract"})

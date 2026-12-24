@@ -20,4 +20,20 @@ dev = [
     "httpx>=0.29.0",
     "pytest>=9.2.0",
     "reportlab>=5.1.3",
+    "ruff>=0.17.8",
 ]
+
+[tool.ruff]
+line-length = 150
+target-version = "py312"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+# pyflakes + pycodestyle errors + import order + bugbear (likely bugs)
+select = ["F", "E", "W", "I", "B"]
+# Long lines are mostly prompt and message strings; wrapping them would not make the code safer.
+ignore = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI declares parameters with File(...) / Form(...) defaults by design.
+extend-immutable-calls = ["fastapi.File", "fastapi.Form", "fastapi.Depends", "fastapi.Query", "fastapi.Header"]

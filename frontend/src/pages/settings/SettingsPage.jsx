@@ -174,7 +174,6 @@ function GstFilingSection({ profile, canEdit, onSaved }) {
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium text-slate-800">Returns and due day of the month {g.usingDefaults && <Badge className="ml-2">Default dates</Badge>}</legend>
           {form.returns.map((r, i) => (
-            // eslint-disable-next-line react/no-array-index-key
             <div key={i} className="grid grid-cols-2 items-end gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[8rem_1fr_7rem_auto_auto]">
               <TextField id={`gst-r${i}-code`} label="Return" value={r.code} maxLength={20} onChange={(e) => setReturn(i, 'code', e.target.value)} error={s.errors[`returns.${i}.code`]} disabled={!canEdit || s.busy} />
               <TextField id={`gst-r${i}-label`} label="Description" value={r.label || ''} maxLength={80} onChange={(e) => setReturn(i, 'label', e.target.value)} disabled={!canEdit || s.busy} />

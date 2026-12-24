@@ -120,7 +120,6 @@ function loadEnv(raw) {
 
 const { env, errors } = loadEnv(process.env);
 if (errors.length) {
-  // eslint-disable-next-line no-console
   console.error(`Refusing to start — invalid configuration:\n  - ${errors.join('\n  - ')}`);
   process.exit(1);
 }

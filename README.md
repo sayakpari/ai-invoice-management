@@ -1,77 +1,67 @@
 # AI Invoice Intelligence & Management Platform
 
-A portfolio project for Indian small businesses: upload supplier invoices (PDF / JPG / PNG), let AI extract the
-data, check GST arithmetic and compliance indicators, review and approve, track payments and due dates, and ask
-questions such as *"How much do I owe Sharma Traders?"* — answered with exact figures from the database.
+A portfolio project for Indian small businesses: upload supplier invoices (PDF / JPG / PNG), let AI read them,
+check the GST arithmetic, review and verify, track payments and due dates, see GST by month, export to Excel,
+and ask questions such as *"How much do I owe Fictional Paper Supplies?"*, answered with exact figures from the
+database.
 
-> **Status (2026-12-10):** backend API and Python AI service are built and tested; the React frontend has its
-> application shell and sign-in (registration, login, session restore, logout) — feature pages are not built yet. Several external integrations (Gemini, Tesseract OCR, Atlas Vector Search, Cloudinary, SMTP) are
-> implemented but **not yet verified against the real services** — see [Status](#status).
+> **Status (2026-12-24):** all screens are built and tested with automated tests. Gemini, Tesseract OCR, Atlas
+> Vector Search, Cloudinary and SMTP are implemented but **not verified against the real services** (no keys or
+> accounts were available), and nothing is deployed. See [Limitations](#limitations) and [PROGRESS.md](PROGRESS.md).
 
 ## Contents
-- [What it does](#what-it-does) · [Architecture](#architecture) · [Status](#status)
-- [Quick start (Windows PowerShell)](#quick-start-windows-powershell) · [Quick start (bash)](#quick-start-macos--linux--git-bash)
-- [Configuration](#configuration) · [Testing](#testing) · [Documentation](#documentation) · [Project layout](#project-layout)
+[Features](#features) · [Architecture](#architecture) · [Setup](#setup-windows-powershell) · [Demo data](#demo-data) ·
+[2-minute demo](#2-minute-demo-script) · [Testing and lint](#testing-and-lint) · [Deployment](#deployment) ·
+[Limitations](#limitations) · [Documentation](#documentation)
 
-## What it does
-| Area | Highlights |
+## Features
+| Screen | What you can do |
 |---|---|
-| Accounts | Business registration, JWT login, owner / accountant / platform-admin roles, team invites, strict per-business data isolation |
-| Invoices | Upload with content-type sniffing, background AI extraction, side-by-side review, original AI output kept separate from human corrections, verify / reject / retry / manual entry |
-| AI extraction | Gemini vision → PDF text-layer parser → Tesseract OCR fallback; per-field confidence and uncertain-field flags; never invents values |
-| GST checks | Deterministic Python rules: totals, CGST/SGST/IGST treatment, GSTIN checksum, line items — arithmetic errors kept separate from compliance indicators |
-| Duplicates | Exact (file hash, vendor + invoice number) and fuzzy scoring; never deletes anything |
-| Payments | Integer paise, partial payments, atomic over-payment protection, derived overdue status |
-| Assistant | Hybrid RAG: database aggregations for numbers, semantic/keyword search for document content, numeric grounding check on every answer |
-| Dashboard | Totals, overdue, due this week, GST breakdown, monthly series, top vendors — all from MongoDB |
-| Reminders | Due-in-3-days / 1 day / today / overdue notifications, idempotent; email only with SMTP + opt-in, with retries |
+| Sign in | Register a business, log in, forgot / reset password, team invites by link |
+| Dashboard | Spend, GST this month, outstanding and overdue tiles; monthly CGST / SGST / IGST / cess chart plus exact table; GST filing reminders; top vendors; overdue and due-soon lists; GST summary to Excel |
+| Invoices | Upload several files with a progress bar for each; search, filters (status, payment, DD/MM/YYYY dates), sorting, pagination; refreshes itself while AI is reading; export the filtered list to Excel |
+| Review | Document beside the extracted fields; edit everything including line items; low-confidence, duplicate and GST warnings next to the field they concern; save, verify, reject, retry; unsaved-change protection |
+| Vendors | Created automatically from verified invoices: invoiced, paid, outstanding, overdue; edit contact details |
+| Payments | Record full or partial payments (never more than the balance), filter history, owners can delete |
+| AI Assistant | Questions about your own invoices, payments and GST; numbers come from the database, never from the language model |
+| Notifications | Payment due / overdue, GST filing due, failed reads, duplicates; mark read |
+| Settings | Business profile and GSTIN, GST filing reminder days, reminder emails, document retention, my account, password, team roles |
+
+Built in throughout: amounts in ₹ with Indian digit grouping (₹1,34,400.00), dates as DD/MM/YYYY, money stored as
+whole paise (no rounding drift), every screen has loading, empty and error states, phone layouts, keyboard access,
+and each business only ever sees its own data (enforced by the backend and tested).
+
+GST filing reminders are reminders only: the app never files returns, and every reminder says
+"Confirm on the GST portal".
 
 ## Architecture
 ```
- React (Vite) ──HTTPS/JWT──► Node.js + Express API ──X-Internal-Key──► Python FastAPI AI service
-  [planned]                   • auth, roles, business scoping            • extraction (Gemini / PDF text / OCR)
-                              • invoices, payments, vendors              • GST validation engine
-                              • analytics, chat orchestration            • chat planning + grounded answers
-                              • reminder & retention jobs                • embeddings
-                                   │            │
-                              MongoDB (Atlas)   Document storage (local disk in dev, Cloudinary private assets)
+ React (Vite, Tailwind) ──HTTPS/JWT──► Node.js + Express API ──X-Internal-Key──► Python FastAPI AI service
+  frontend/                            backend/                                 ai-service/
+  • screens above                      • auth, roles, business scoping          • extraction: Gemini vision →
+  • talks only to the API              • invoices, payments, vendors              PDF text parser → OCR fallback
+                                       • analytics, Excel exports, chat         • GST validation rules
+                                       • reminder and retention jobs            • chat planning, grounded answers
+                                            │                │
+                                       MongoDB (Atlas)   File storage: local disk (dev) / Cloudinary private (production)
 ```
-The AI service is **stateless and has no database access**: it can never read or leak another business's data.
-Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The AI service has **no database access**, so it cannot read or leak another business's data.
+More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Status
-| Component | Implemented | Tested | Notes |
-|---|---|---|---|
-| Backend REST API (49 operations) | ✅ | ✅ 100 automated tests | Against in-memory MongoDB |
-| Python AI service | ✅ | ✅ 96 automated tests | Gemini replaced by a fake provider in tests |
-| Backend ↔ AI service over HTTP | ✅ | ✅ 19/19 real integration checks | Without an LLM key (rule-based paths) |
-| Swagger UI (`/api/docs`) | ✅ | ✅ served from `docs/openapi.yaml`; spec checked against routes | |
-| Gemini vision / LLM chat / embeddings | ✅ | ❌ not run against the real API | Needs `GEMINI_API_KEY` |
-| Tesseract OCR | ✅ | ⚠️ wiring only (engine stubbed) | Tesseract not installed on the dev machine |
-| Atlas Vector Search | ✅ | ❌ | Needs an Atlas cluster + vector index; local cosine and keyword modes are tested |
-| Cloudinary storage | ✅ | ❌ | Local disk storage is tested |
-| SMTP email | ✅ | ⚠️ with a stubbed transport | No SMTP provider configured |
-| React frontend — shell (routing, layout, navigation) | ✅ | ✅ automated tests + real-browser check | — |
-| React frontend — registration, login, logout, session restore | ✅ | ✅ 28 automated tests (mocked backend) + 20-step real-browser check against the real backend | Token in memory + sessionStorage — see [AUTHENTICATION](docs/AUTHENTICATION.md) |
-| React frontend — dashboard and feature pages | ❌ planned | — | Next milestones |
-| AI accuracy evaluation | ❌ planned | — | [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) |
-| Deployment | ❌ planned | — | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
-
-## Quick start (Windows PowerShell)
+## Setup (Windows PowerShell)
 
 ### Prerequisites
-| Tool | Version | Install |
+| Tool | Version | Notes |
 |---|---|---|
-| Node.js | 22.22 or newer (developed on 24; the frontend's React Router 8 requires 22.22+) | https://nodejs.org |
-| uv (Python manager) | any recent | `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 \| iex"` — installs Python 3.12 for you |
-| MongoDB | 7+ | Either a free MongoDB Atlas cluster (https://www.mongodb.com/atlas) or MongoDB Community Server locally |
-| Tesseract (optional) | 5.x | https://github.com/UB-Mannheim/tesseract/wiki — only for OCR of scanned invoices |
+| Node.js | 22.22 or newer | https://nodejs.org |
+| uv (Python manager) | any recent | `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 \| iex"`; installs Python 3.12 |
+| MongoDB | 7+ | MongoDB Community Server locally (the demo data script only runs against a local database), or Atlas |
+| Tesseract (optional) | 5.x | Only for reading scanned invoices without Gemini |
 
-Tests do **not** need MongoDB installed (they download a temporary MongoDB binary on first run).
+Tests do **not** need MongoDB: they download a temporary MongoDB binary the first time.
 
 ### 1. Install
 ```powershell
-cd "D:\path\to\GST MANAGEMENT"
 cd backend;    npm install;  cd ..
 cd ai-service; uv sync;      cd ..
 cd frontend;   npm install;  cd ..
@@ -81,118 +71,105 @@ cd frontend;   npm install;  cd ..
 ```powershell
 Copy-Item backend\.env.example backend\.env
 Copy-Item ai-service\.env.example ai-service\.env
-# Generate two secrets:
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"   # -> JWT_SECRET
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # -> shared internal key
-notepad backend\.env      # set MONGODB_URI, JWT_SECRET, AI_SERVICE_KEY=<shared key>
-notepad ai-service\.env   # set INTERNAL_API_KEY=<same shared key>; optionally GEMINI_API_KEY
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # -> the shared internal key
+notepad backend\.env      # NODE_ENV=development, MONGODB_URI=mongodb://127.0.0.1:27017/ai_invoice, JWT_SECRET, AI_SERVICE_KEY=<shared key>
+notepad ai-service\.env   # ENVIRONMENT=development, INTERNAL_API_KEY=<same shared key>, optional GEMINI_API_KEY
 ```
-Never commit `.env` files (they are git-ignored).
+`.env` files are git-ignored; never commit them. Outside `development`/`test` both services refuse to start without
+real secrets.
 
-### 3. Run (two terminals)
+### 3. Run (three terminals)
 ```powershell
-# Terminal 1 — AI service on http://localhost:8000
-cd ai-service
-uv run python -m uvicorn main:app --reload --port 8000
+cd ai-service; uv run python -m uvicorn main:app --reload --port 8000   # AI service
+cd backend;    npm run dev                                              # API on http://localhost:5000
+cd frontend;   npm run dev                                              # app on http://localhost:5173
+```
+Open http://localhost:5173. API docs: http://localhost:5000/api/docs.
 
-# Terminal 2 — API on http://localhost:5000
+Without `GEMINI_API_KEY` the app still works: digital PDFs are read from their text layer, the assistant uses
+rule-based planning and template answers, and scanned invoices fail with a clear message (enter them by hand).
+
+## Demo data
+Fictional companies only (`Kavya Kitchenware (Demo)`, `Rohan Electricals (Demo)`, suppliers such as
+`Fictional Paper Supplies`), with invented GSTINs and emails ending in `@demo.invalid`.
+```powershell
 cd backend
-npm run dev
-
-# Terminal 3 — web app on http://localhost:5173 (proxies /api and /health to port 5000)
-cd frontend
-npm run dev
+$env:DEMO_PASSWORD='<choose one: 8+ characters, a letter and a number>'
+npm run seed:demo            # add -- --reset to replace an earlier demo
+Remove-Item Env:DEMO_PASSWORD
 ```
-Open http://localhost:5173 and create an account on the registration page (use made-up details — the database is yours).
-The badge in the top bar shows whether the backend is reachable.
-The frontend needs no `.env` in development; see `frontend/.env.example` (no secrets may ever go there).
-Check: `Invoke-RestMethod http://localhost:8000/health` and `Invoke-RestMethod http://localhost:5000/health`.
-API documentation: http://localhost:5000/api/docs
+It creates 13 invoices across 6 months (paid, part paid, unpaid, overdue, due soon, awaiting review, rejected), 6
+vendors, payments, reminders, an owner and an accountant. Sign in as `owner@demo.invalid`,
+`accountant@demo.invalid` or `other@demo.invalid` (a second business, to show the separation).
+The script refuses production, any database not on this machine and cloud storage unless you pass `--allow-remote`,
+and only ever deletes the demo accounts' own data.
 
-Optional platform admin (credentials from environment variables, never from the command line history):
+## 2-minute demo script
+1. **(0:00) Sign in** as `owner@demo.invalid`. The dashboard shows spend, GST this month, outstanding and overdue,
+   the monthly CGST/SGST/IGST chart (hover a bar or Tab to it), and "GSTR-3B due …, confirm on the GST portal".
+2. **(0:25) Excel:** click **GST summary (Excel)** and open the file: a month-by-month sheet with totals, and an
+   invoice-wise sheet.
+3. **(0:40) Invoices:** filter **Payment = Overdue**; search "Pretend". Click **Export list to Excel**.
+4. **(0:55) Review:** open an invoice marked *Needs review*. The PDF is on the left and the fields on the right.
+   Change the total by ₹1: the totals check warns under the field. Put it back, then **Verify**.
+5. **(1:15) Pay:** on the verified invoice click **Record a payment**, pay part of the balance, and see it as
+   *Part paid*. **Vendors** now shows the new outstanding amount.
+6. **(1:35) Ask:** in **AI Assistant** click "Which invoices are overdue?" The answer has the exact ₹ figures and
+   links to the invoices.
+7. **(1:50) Separation:** sign out and sign in as `other@demo.invalid`. That business has only its own 2 invoices.
+
+To show the AI reading a document, upload `backend/tests/fixtures/sample-invoice.pdf` (rule-based reading without a
+key; Gemini with one).
+
+## Testing and lint
 ```powershell
-$env:ADMIN_EMAIL='ops@example.com'; $env:ADMIN_PASSWORD='<at least 12 characters>'; npm run create-admin
-Remove-Item Env:ADMIN_PASSWORD
+cd backend;    npm run lint; npm test; npm run docs:check   # 125 tests; OpenAPI vs routes
+cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 104 tests ("python -m pytest": pytest.exe may be blocked on Windows)
+cd frontend;   npm run lint; npm test; npm run build        # 134 tests (Vitest + Testing Library)
 ```
+Real backend ↔ AI service check (both running with the same key): `cd backend; npm run test:integration`.
+Extraction accuracy: `cd ai-service; uv run python -m evaluation.run_eval --engine gemini` (needs a key) or
+`--engine rules`. See [ai-service/evaluation/README.md](ai-service/evaluation/README.md).
+GitHub Actions (`.github/workflows/ci.yml`) runs lint, tests and build for all three parts on every push.
 
-### Example: register, upload, ask
-```powershell
-$s = Invoke-RestMethod -Method Post http://localhost:5000/api/auth/register -ContentType 'application/json' `
-  -Body '{"name":"Demo Owner","email":"demo@example.com","password":"Passw0rd1","businessName":"Demo Traders"}'
-$h = @{ Authorization = "Bearer $($s.token)" }
-# Windows PowerShell 5.1 has no -Form; curl.exe ships with Windows 10/11:
-curl.exe -s -H "Authorization: Bearer $($s.token)" -F "file=@backend/tests/fixtures/sample-invoice.pdf;type=application/pdf" http://localhost:5000/api/invoices/upload
-Invoke-RestMethod http://localhost:5000/api/invoices -Headers $h
-```
+## Deployment
+Config is written but **nothing has been deployed or verified**: `render.yaml` (backend and AI service on the Render
+free plan) and `frontend/vercel.json` (the frontend on Vercel). Production uses MongoDB Atlas and Cloudinary private
+storage; the backend refuses to start with local file storage in production. Step by step:
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-## Quick start (macOS / Linux / Git Bash)
-```bash
-cd backend && npm install && cp .env.example .env && cd ..
-cd ai-service && uv sync && cp .env.example .env && cd ..
-# edit both .env files as above, then in two terminals:
-cd ai-service && uv run python -m uvicorn main:app --reload --port 8000
-cd backend && npm run dev
-```
-
-## Configuration
-All variables are documented in [`backend/.env.example`](backend/.env.example) and
-[`ai-service/.env.example`](ai-service/.env.example). The essentials:
-
-| Variable | Service | Required | Purpose |
-|---|---|---|---|
-| `MONGODB_URI` | backend | yes | MongoDB connection string |
-| `JWT_SECRET` | backend | production (≥ 32 chars) | Signs login tokens; a dev-only default is used otherwise |
-| `PROCESSING_STALE_MS` | backend | no (15 min) | When an interrupted processing job counts as abandoned and becomes retryable |
-| `AI_SERVICE_URL` | backend | no (default `http://localhost:8000`) | Where the AI service runs |
-| `AI_SERVICE_KEY` / `INTERNAL_API_KEY` | both | production | Same shared secret on both sides |
-| `CORS_ORIGINS` | backend | production | Comma-separated allowed browser origins |
-| `STORAGE_DRIVER` + `CLOUDINARY_*` | backend | production | `cloudinary` for durable private document storage |
-| `VECTOR_SEARCH_MODE` | backend | no (`local`) | `atlas` after creating the Atlas vector index |
-| `SMTP_*`, `EMAIL_FROM` | backend | no | Password reset, invites, reminder emails |
-| `GEMINI_API_KEY` | ai-service | no | Enables vision extraction, LLM chat and embeddings. **May incur cost** — check Google's current pricing |
-| `TESSERACT_CMD` | ai-service | no | Path to `tesseract.exe` if not on PATH |
-
-Without `GEMINI_API_KEY` the platform still works: digital PDFs are parsed from their text layer, the assistant uses
-rule-based planning and template answers, and document search falls back to keyword search. Scanned invoices need
-Gemini or Tesseract (otherwise they fail with a clear message and can be entered manually).
-
-## Testing
-```powershell
-cd backend;    npm test                      # 100 tests
-cd ai-service; uv run python -m pytest -q    # 96 tests (use "python -m pytest"; pytest.exe may be blocked by Windows App Control)
-cd backend;    npm run docs:check            # openapi.yaml vs. real Express routes
-cd frontend;   npm test                      # 47 tests (Vitest + React Testing Library)
-cd frontend;   npm run build                 # production build into frontend/dist
-```
-Real end-to-end check (both services running, same key on both sides) — see [docs/TESTING.md](docs/TESTING.md):
-```powershell
-cd ai-service; $env:INTERNAL_API_KEY='<k>'; uv run python -m uvicorn main:app --port 8000
-cd backend;    $env:AI_SERVICE_KEY='<k>';  npm run test:integration   # 19 checks
-```
-
-Latest results (2026-12-10): backend **100/100**, AI service **96/96**, frontend **47/47**, integration **19/19**, OpenAPI check **49/49 operations**.
+## Limitations
+- **Not verified against real services:** Gemini (extraction, chat, embeddings), Tesseract OCR, Atlas Vector Search,
+  Cloudinary and SMTP email. The code paths are tested with fakes only.
+- **AI accuracy is unknown** for Gemini: the evaluation harness exists but has not been run (no key). The
+  rule-based reader scored 85/85 fields on 5 clean digital samples, which says little about real scans or photos.
+- GST checks cover arithmetic, tax type and GSTIN format/checksum. They do not confirm a GSTIN with the government,
+  and filing due dates are configurable reminders, not official dates.
+- Reminder jobs run inside the API process; on a host that sleeps when idle, the daily run can be missed.
+- Login tokens are kept in sessionStorage (closing the tab signs you out). An XSS bug could read them; see
+  [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md).
+- The frontend ships as one 526 KB JavaScript file (161 KB gzipped); splitting it by page is future work.
+- "Record payment" offers up to 100 unpaid and 100 part-paid invoices. Excel exports stop at 10,000 rows and say so.
+- English only; Indian formats only (₹, DD/MM/YYYY, IST).
 
 ## Documentation
 | Document | Contents |
 |---|---|
-| [SRS](docs/SRS.md) | Requirements with implementation / test status |
-| [ARCHITECTURE](docs/ARCHITECTURE.md) | Services, request flows, state machine, design decisions |
-| [DATABASE](docs/DATABASE.md) | Collections, fields, indexes, money and date conventions |
-| [AUTHENTICATION](docs/AUTHENTICATION.md) | Login/registration contract, token storage decision, flows, XSS limitation |
-| [API](docs/API.md) · [openapi.yaml](docs/openapi.yaml) | Endpoints, permissions, errors, workflows; internal AI-service API |
-| [AI_DESIGN](docs/AI_DESIGN.md) | Extraction, GST engine, hybrid RAG, prompts, grounding |
-| [SECURITY](docs/SECURITY.md) | Threat model, controls, RBAC matrix, known gaps |
-| [TESTING](docs/TESTING.md) | How to run tests, exact results, what is not tested |
-| [DEPLOYMENT](docs/DEPLOYMENT.md) | Planned Vercel / Render / Atlas deployment |
-| [AI_EVALUATION](docs/AI_EVALUATION.md) | Evaluation plan (no results yet) |
-| [DEVELOPMENT_LOG](docs/DEVELOPMENT_LOG.md) | Phase history and current status |
+| [PROGRESS](PROGRESS.md) | What is done, pending and next, phase by phase |
+| [SRS](docs/SRS.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [DATABASE](docs/DATABASE.md) | Requirements, design, data model |
+| [API](docs/API.md) · [openapi.yaml](docs/openapi.yaml) | Endpoints, permissions, errors |
+| [AUTHENTICATION](docs/AUTHENTICATION.md) · [SECURITY](docs/SECURITY.md) | Sign-in design, threat model, known gaps |
+| [AI_DESIGN](docs/AI_DESIGN.md) · [AI_EVALUATION](docs/AI_EVALUATION.md) | Extraction, GST rules, assistant; evaluation |
+| [TESTING](docs/TESTING.md) · [DEPLOYMENT](docs/DEPLOYMENT.md) | How to test; how to deploy |
 
 ## Project layout
 ```
-backend/      Node.js + Express API  (src/routes, controllers, services, models, middleware, jobs; tests/; scripts/)
-ai-service/   Python FastAPI service (app/extraction, validation, rag, schemas, api; tests/)
-docs/         Documentation and OpenAPI spec
-frontend/     React + Vite app (src/api, components, config, hooks, layouts, pages) — shell only so far
+backend/      Express API (src/routes, controllers, services, models, jobs; tests/; scripts/ incl. seedDemo.js)
+ai-service/   FastAPI service (app/extraction, validation, rag; tests/; evaluation/)
+frontend/     React app (src/api, components, pages, hooks; tests next to the code)
+docs/         Documentation and the OpenAPI spec
+render.yaml   Render Blueprint · .github/workflows/ci.yml   CI
 ```
 
-All sample data in this repository is synthetic. Do not upload real customer invoices to a development instance.
+All sample and demo data in this repository is fictional. Do not upload real customer invoices to a development instance.

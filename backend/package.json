@@ -13,7 +13,9 @@
     "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-timeout=120000 \"tests/**/*.test.js\"",
     "create-admin": "node scripts/createAdmin.js",
     "test:integration": "node scripts/integration-check.js",
-    "docs:check": "node scripts/check-openapi.js"
+    "docs:check": "node scripts/check-openapi.js",
+    "lint": "eslint .",
+    "seed:demo": "node scripts/seedDemo.js"
   },
   "type": "commonjs",
   "dependencies": {
@@ -36,8 +38,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
     "expect": "^30.5.2",
     "fflate": "^0.8.4",
+    "globals": "^17.15.1",
     "jest-mock": "^30.5.2",
     "mongodb-memory-server": "^12.0.0",
     "nodemon": "^3.1.14",

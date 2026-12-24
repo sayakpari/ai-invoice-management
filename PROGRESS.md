@@ -85,11 +85,27 @@ Updated after every phase. "Verified" means a test or a command proved it; anyth
 - Tests: `ai-service/tests/test_evaluation.py` (6): samples add up and GSTINs are valid, strict matching,
   scoring counts mistakes, "Not run" without a key, and a silent fallback is never counted as a Gemini result.
 
+### Phase 7 — Launch preparation
+- Lint in all three parts: ESLint 9 (`frontend/eslint.config.js` with React Hooks rules, `backend/eslint.config.js`)
+  and ruff (`ai-service/pyproject.toml`). `npm run lint` / `uv run ruff check .`. All pass with 0 errors; the frontend
+  has 16 warnings (deliberate "reset form when data loads" effects and fast-refresh hints), listed by the linter.
+  Real fixes made along the way: Modal no longer writes a ref during render, the assistant no longer calls
+  `Date.now()` during render, unused lint directives removed.
+- GitHub Actions `.github/workflows/ci.yml`: lint, tests and build for backend (plus the API docs check), AI service
+  and frontend on every push and pull request. No secrets used. **Not run on GitHub yet** (not pushed).
+- Deployment config: `render.yaml` (backend + AI service, free plan, generated secrets, Cloudinary storage) and
+  `frontend/vercel.json` (SPA rewrites, security headers). `docs/DEPLOYMENT.md` gains a Blueprint quick path and the
+  correct `VITE_API_BASE_URL` name. **Not deployed or verified.**
+- Demo data: `backend/scripts/seedDemo.js` (`npm run seed:demo`), fictional companies only, created through the real
+  services; refuses production, non-local databases and cloud storage unless `--allow-remote`; only deletes demo data.
+  Tests `backend/tests/seed.test.js` (3).
+- README rewritten: features, architecture, setup, demo data, 2-minute demo script, testing, deployment, limitations.
+
 ## Pending
-- Phase 7 launch preparation.
+- Final check: run the app locally end to end.
 - Needs a key: run `uv run python -m evaluation.run_eval --engine gemini` once `GEMINI_API_KEY` is set.
 - Known: the frontend bundle is one 526 KB file (161 KB gzipped); Vite warns about size. Splitting by route is possible later.
 - Known: "Record payment" lists up to 100 unpaid + 100 part-paid invoices.
 
 ## Next
-- Phase 7: linting, GitHub Actions, deployment config, demo data, README.
+- Final check and report.

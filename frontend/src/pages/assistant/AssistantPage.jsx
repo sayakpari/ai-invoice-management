@@ -28,6 +28,7 @@ export default function AssistantPage() {
   const [error, setError] = useState(null);
   const endRef = useRef(null);
   const inputRef = useRef(null);
+  const pendingSeq = useRef(0);
 
   useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [messages, sending]);
 
@@ -55,7 +56,8 @@ export default function AssistantPage() {
     setError(null);
     setSending(true);
     setText('');
-    const pending = { id: `pending-${Date.now()}`, role: 'user', content: q, createdAt: new Date().toISOString() };
+    pendingSeq.current += 1;
+    const pending = { id: `pending-${pendingSeq.current}`, role: 'user', content: q };
     setMessages((m) => [...m, pending]);
     try {
       const res = await sendMessage({ message: q, conversationId: activeId || undefined });
@@ -141,7 +143,7 @@ export default function AssistantPage() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               maxLength={1000}
-              placeholder="e.g. How much do I owe Sharma Traders?"
+              placeholder="e.g. How much do I owe Fictional Paper Supplies?"
               className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
               disabled={sending}
             />
@@ -192,7 +194,6 @@ function Message({ m }) {
             <thead className="text-left text-slate-500"><tr>{d.columns.map((c) => <th key={c.key} scope="col" className="px-2.5 py-1.5 font-medium">{c.label}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">
               {rows.map((r, i) => (
-                // eslint-disable-next-line react/no-array-index-key
                 <tr key={r.invoiceId || i}>
                   {d.columns.map((c) => (
                     <td key={c.key} className="whitespace-nowrap px-2.5 py-1.5">

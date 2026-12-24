@@ -1,0 +1,74 @@
+# Render Blueprint for the backend API and the AI service (frontend goes to Vercel: frontend/vercel.json).
+# NOT VERIFIED: written from the code's configuration, never deployed. Read docs/DEPLOYMENT.md first.
+# plan: free is set on purpose so nothing is billed by accident; change it only after deciding to pay.
+# Variables marked sync: false are asked for when the Blueprint is created; never commit their values.
+services:
+  - type: web
+    name: invoice-ai
+    runtime: python
+    plan: free
+    rootDir: ai-service
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    startCommand: uv run --no-dev uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: ENVIRONMENT
+        value: production
+      - key: INTERNAL_API_KEY
+        generateValue: true # random secret; the backend reads the same value below
+      - key: GEMINI_API_KEY
+        sync: false # optional; without it extraction falls back to rules and chat to templates
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+
+  - type: web
+    name: invoice-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_SERVICE_KEY
+        fromService:
+          type: web
+          name: invoice-ai
+          envVarKey: INTERNAL_API_KEY
+      - key: AI_SERVICE_URL
+        sync: false # https://invoice-ai-XXXX.onrender.com (shown on the AI service's page)
+      - key: MONGODB_URI
+        sync: false # MongoDB Atlas connection string, with a database name
+      - key: CORS_ORIGINS
+        sync: false # https://<your-frontend>.vercel.app
+      - key: FRONTEND_URL
+        sync: false # same as CORS_ORIGINS; used in emailed links
+      - key: TRUST_PROXY
+        value: "true"
+      # Production refuses to start with local file storage: Render disks are wiped on every deploy.
+      - key: STORAGE_DRIVER
+        value: cloudinary
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: VECTOR_SEARCH_MODE
+        value: local
+      - key: ENABLE_SCHEDULER
+        value: "true"
+      - key: SMTP_HOST
+        sync: false # optional: without SMTP, reset/invite links are shown or logged instead of emailed
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
+        sync: false

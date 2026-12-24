@@ -99,7 +99,7 @@ export default function InvoiceReviewPage() {
 
   const issueMap = useMemo(() => issuesByField(detail?.validation?.issues), [detail]);
   const unsure = useMemo(() => new Set(unsureFields(detail)), [detail]);
-  const conf = detail?.extraction?.fieldConfidence || {};
+  const conf = useMemo(() => detail?.extraction?.fieldConfidence || {}, [detail]);
 
   /** Amber note under a field: validation issues for it, and "AI unsure" when relevant. */
   const warningFor = useCallback((path) => {
@@ -341,7 +341,6 @@ export default function InvoiceReviewPage() {
                 {warningFor('items') && <p className="mb-3 text-xs font-medium text-amber-700">{warningFor('items')}</p>}
                 <ol className="space-y-4">
                   {form.items.map((_, i) => (
-                    // eslint-disable-next-line react/no-array-index-key
                     <li key={i} className="rounded-lg border border-slate-200 p-3">
                       <div className="mb-2 flex items-center justify-between">
                         <h3 className="text-sm font-medium text-slate-800">Item {i + 1}</h3>

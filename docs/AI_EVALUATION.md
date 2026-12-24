@@ -1,9 +1,10 @@
 # AI Evaluation
 
-> **Status: not started. This document contains no results.** No accuracy, latency, failure-rate or cost figure
-> for the extraction pipeline has been measured yet. Numbers will be added only from real runs, together with
-> the exact configuration that produced them.
-
+> **Status: harness built, Gemini not run.** A first evaluation harness exists in
+> [`ai-service/evaluation/`](../ai-service/evaluation/README.md): 5 fictional invoices with correct answers and a
+> script that reports accuracy for each field. **Gemini: Not run** (no `GEMINI_API_KEY` was available).
+> The offline rule-based fallback was run for real: 85 / 85 fields correct on those 5 clean digital PDFs. That
+> number is not Gemini's and does not predict accuracy on scans or photos. The larger plan below is still open.
 ## What exists today
 | Evidence | What it shows | What it does **not** show |
 |---|---|---|

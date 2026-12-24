@@ -18,7 +18,7 @@ def test_five_fictional_samples_with_internally_consistent_answers():
         assert set(e) == set(ev.FIELDS), s["id"]
         for f in ("vendor.gstin", "customer.gstin"):
             assert e[f] is None or is_valid(e[f]), (s["id"], f)
-        z = lambda k: e[k] or 0  # noqa: E731
+        z = lambda k, e=e: e[k] or 0  # noqa: E731
         assert z("taxableValue") + z("cgst") + z("sgst") + z("igst") + z("cess") + z("roundOff") == e["grandTotal"], s["id"]
         assert sum(e["items.lineAmounts"]) - z("discount") == e["taxableValue"], s["id"]
         assert e["items.count"] == len(e["items.lineAmounts"]), s["id"]
