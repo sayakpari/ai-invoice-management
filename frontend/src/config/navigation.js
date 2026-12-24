@@ -17,7 +17,7 @@ export const NAV_ITEMS = [
     endpoints: ['GET /api/analytics/overview'],
   },
   {
-    path: '/invoices', label: 'Invoices', icon: FileText, status: 'planned',
+    path: '/invoices', label: 'Invoices', icon: FileText, status: 'ready',
     description: 'Upload invoices, review the AI extraction side by side with the document, verify or reject.',
     endpoints: ['GET /api/invoices', 'POST /api/invoices/upload', 'GET /api/invoices/{id}'],
   },

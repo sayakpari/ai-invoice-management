@@ -8,6 +8,12 @@ import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import { RequireAuth, PublicOnlyRoute } from './auth/RouteGuards';
 import { NAV_ITEMS } from './config/navigation';
+import InvoicesPage from './pages/invoices/InvoicesPage';
+
+/** Screens that are built. Any navigation entry not listed here still renders PlannedPage. */
+const PAGES = {
+  '/invoices': <InvoicesPage />,
+};
 
 /**
  * Route table (React Router "data router" style: plain objects).
@@ -41,9 +47,10 @@ export const routes = [
             path: '/',
             element: <AppLayout />,
             children: [
-              ...NAV_ITEMS.map((item) => (item.path === '/'
-                ? { index: true, element: <PlannedPage item={item} /> }
-                : { path: item.path.slice(1), element: <PlannedPage item={item} /> })),
+              ...NAV_ITEMS.map((item) => {
+                const element = PAGES[item.path] || <PlannedPage item={item} />;
+                return item.path === '/' ? { index: true, element } : { path: item.path.slice(1), element };
+              }),
               { path: '*', element: <NotFoundPage /> },
             ],
           },

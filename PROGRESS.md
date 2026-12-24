@@ -17,9 +17,19 @@ Updated after every phase. "Verified" means a test or a command proved it; anyth
 - Upload: if the invoice record cannot be saved, the stored file is deleted.
   `backend/src/services/invoiceService.js` (`upload`), test in `backend/tests/invoices.test.js`.
 
+### Phase 2 — Invoices screen
+- Upload PDFs/photos: drag-and-drop or "Choose files", one file at a time, progress bar and its own error per file,
+  type/size pre-check. `frontend/src/components/invoices/UploadPanel.jsx`.
+- List with processing status, search, status/payment/date filters (DD/MM/YYYY), sorting and pagination;
+  filters live in the URL; refreshes by itself while invoices are being read; table on desktop, cards on mobile;
+  loading, empty, no-results and error states. `frontend/src/pages/invoices/InvoicesPage.jsx`.
+- Shared: `frontend/src/utils/format.js` (₹, DD/MM/YYYY, exact paise parsing), `hooks/useApiData.js`,
+  `components/ui/{DateField,SelectField,Badge,Pagination,LoadState}.jsx`, `api/invoices.js`.
+- Tests: `frontend/src/pages/invoices/InvoicesPage.test.jsx` (12).
+
 ## Pending
-- Phase 2 Invoices screen · Phase 3 Review screen · Phase 4 GST dashboard + Excel export ·
+- Phase 3 Review screen · Phase 4 GST dashboard + Excel export ·
   Phase 5 remaining placeholders · Phase 6 AI evaluation · Phase 7 launch preparation.
 
 ## Next
-- Phase 2: invoices list + upload screen.
+- Phase 3: review screen.

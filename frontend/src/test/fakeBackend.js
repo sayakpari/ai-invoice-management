@@ -70,14 +70,35 @@ export function installFakeBackend() {
     },
   };
 
+  /** Find a handler for "GET /invoices/abc": exact key first, then patterns like "GET /invoices/:id". */
+  function match(table, key) {
+    const entries = table instanceof Map ? [...table.entries()] : Object.entries(table);
+    const exact = entries.find(([k]) => k === key);
+    if (exact) return { handler: exact[1], id: null };
+    for (const [pattern, handler] of entries) {
+      const [method, path] = pattern.split(' ');
+      const [kMethod, kPath] = key.split(' ');
+      if (!path.includes(':id') || method !== kMethod) continue;
+      const [before, after] = path.split(':id');
+      if (kPath.startsWith(before) && kPath.endsWith(after) && kPath.length > before.length + after.length) {
+        const id = kPath.slice(before.length, kPath.length - after.length);
+        if (!id.includes('/')) return { handler, id: decodeURIComponent(id) };
+      }
+    }
+    return null;
+  }
+
   api.defaults.adapter = async (config) => {
     const url = config.url.replace(/^\/api/, '');
     const key = `${config.method.toUpperCase()} ${url}`;
     const headers = { Authorization: config.headers.Authorization };
-    const body = config.data ? JSON.parse(config.data) : undefined;
-    requests.push({ key, headers, body });
-    const handler = overrides.get(key) || defaults[key];
-    const result = handler ? await handler({ body, headers, config }) : err(404, 'NOT_FOUND', 'Route not found');
+    const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data; // FormData stays as is
+    const params = config.params || {};
+    requests.push({ key, headers, body, params });
+    const found = match(overrides, key) || match(defaults, key);
+    const result = found
+      ? await found.handler({ body, headers, config, params, id: found.id, user: authUser(headers) })
+      : err(404, 'NOT_FOUND', 'Route not found');
     if (result === 'NETWORK_ERROR') throw new AxiosError('Network Error', 'ERR_NETWORK', config, {});
     const response = { ...result, statusText: '', headers: {}, config, request: {} };
     if (result.status >= 400) {
