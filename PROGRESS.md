@@ -27,9 +27,20 @@ Updated after every phase. "Verified" means a test or a command proved it; anyth
   `components/ui/{DateField,SelectField,Badge,Pagination,LoadState}.jsx`, `api/invoices.js`.
 - Tests: `frontend/src/pages/invoices/InvoicesPage.test.jsx` (12).
 
+### Phase 3 — Review screen
+- Document (PDF/photo, fetched with the sign-in token) beside the fields; stacked on phones, with "Open in a new tab".
+- Edit vendor, GSTIN, invoice number, dates (DD/MM/YYYY), line items (add/remove), taxes and totals; live totals check.
+- Warnings: low AI confidence (overall + per field, under 70%), duplicates (links to the other invoice),
+  GST/totals errors and warnings shown in a panel AND under the field they concern.
+- Save, Verify ("Save and verify" when edited), Reject (optional reason), Delete (owners), Retry for failed reads.
+  Duplicate and GST-error warnings must be confirmed. 409 conflicts keep the user's edits.
+- Unsaved changes: in-app navigation asks first (useBlocker); closing the tab triggers the browser warning.
+- Files: `frontend/src/pages/invoices/InvoiceReviewPage.jsx`, `components/invoices/{reviewForm.js,ReviewWarnings.jsx,DocumentViewer.jsx}`,
+  `components/ui/Modal.jsx`. Tests: `InvoiceReviewPage.test.jsx` (15), `reviewForm.test.js` (6), `utils/format.test.js` (3).
+
 ## Pending
-- Phase 3 Review screen · Phase 4 GST dashboard + Excel export ·
+- Phase 4 GST dashboard + Excel export ·
   Phase 5 remaining placeholders · Phase 6 AI evaluation · Phase 7 launch preparation.
 
 ## Next
-- Phase 3: review screen.
+- Phase 4: GST dashboard, filing reminders and Excel export.

@@ -9,6 +9,7 @@ import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import { RequireAuth, PublicOnlyRoute } from './auth/RouteGuards';
 import { NAV_ITEMS } from './config/navigation';
 import InvoicesPage from './pages/invoices/InvoicesPage';
+import InvoiceReviewPage from './pages/invoices/InvoiceReviewPage';
 
 /** Screens that are built. Any navigation entry not listed here still renders PlannedPage. */
 const PAGES = {
@@ -51,6 +52,7 @@ export const routes = [
                 const element = PAGES[item.path] || <PlannedPage item={item} />;
                 return item.path === '/' ? { index: true, element } : { path: item.path.slice(1), element };
               }),
+              { path: 'invoices/:id', element: <InvoiceReviewPage /> },
               { path: '*', element: <NotFoundPage /> },
             ],
           },
