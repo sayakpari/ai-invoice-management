@@ -71,6 +71,23 @@ describe('invoice list', () => {
     expect(lastListParams().dateTo).toBeUndefined();
   });
 
+  test('"Clear filters" after a search does not bring the other filters back', async () => {
+    backend.on('GET /invoices', listHandler([invoiceSummary()]));
+    const { user, router } = await renderSignedIn(backend, '/invoices?paymentStatus=overdue&search=Pretend');
+    await user.click((await screen.findAllByRole('button', { name: 'Clear filters' }))[0]);
+    await new Promise((r) => { setTimeout(r, 500); }); // longer than the search pause
+    expect(router.state.location.search).toBe('');
+    expect(screen.getByLabelText('Search')).toHaveValue('');
+  });
+
+  test('a filter chosen right after typing a search is kept', async () => {
+    backend.on('GET /invoices', listHandler([invoiceSummary()]));
+    const { user } = await renderSignedIn(backend, '/invoices');
+    await user.type(await screen.findByLabelText('Search'), 'abc');
+    await user.selectOptions(screen.getByLabelText('Status'), 'verified');
+    await waitFor(() => expect(lastListParams()).toMatchObject({ search: 'abc', status: 'verified' }));
+  });
+
   test('search is sent after typing stops', async () => {
     backend.on('GET /invoices', listHandler([invoiceSummary({ vendorName: 'Kaveri Foods' }), invoiceSummary({ vendorName: 'Sharma Traders' })]));
     const { user } = await renderSignedIn(backend, '/invoices');

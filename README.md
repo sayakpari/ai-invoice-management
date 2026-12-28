@@ -73,9 +73,14 @@ Copy-Item backend\.env.example backend\.env
 Copy-Item ai-service\.env.example ai-service\.env
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"   # -> JWT_SECRET
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # -> the shared internal key
-notepad backend\.env      # NODE_ENV=development, MONGODB_URI=mongodb://127.0.0.1:27017/ai_invoice, JWT_SECRET, AI_SERVICE_KEY=<shared key>
+notepad backend\.env      # NODE_ENV=development, MONGODB_URI (see below), JWT_SECRET, AI_SERVICE_KEY=<shared key>
 notepad ai-service\.env   # ENVIRONMENT=development, INTERNAL_API_KEY=<same shared key>, optional GEMINI_API_KEY
 ```
+`MONGODB_URI` is `mongodb://127.0.0.1:27017/ai_invoice` for a local MongoDB, or the connection string from MongoDB Atlas
+(**Connect > Drivers**; put your database password in it, and allow your IP address under **Network Access**). Without a
+database name in the address the app uses `ai_invoice`. If the backend says it cannot look up the Atlas address, set
+`DNS_SERVERS=1.1.1.1,8.8.8.8` in `backend/.env`.
+
 `.env` files are git-ignored; never commit them. Outside `development`/`test` both services refuse to start without
 real secrets.
 
@@ -96,7 +101,8 @@ Fictional companies only (`Kavya Kitchenware (Demo)`, `Rohan Electricals (Demo)`
 ```powershell
 cd backend
 $env:DEMO_PASSWORD='<choose one: 8+ characters, a letter and a number>'
-npm run seed:demo            # add -- --reset to replace an earlier demo
+npm run seed:demo            # local MongoDB; for Atlas: npm run seed:demo -- --allow-remote
+                             # add --reset after the -- to replace an earlier demo
 Remove-Item Env:DEMO_PASSWORD
 ```
 Start the AI service first: every demo invoice goes through the real GST validation rules (the seed prints
@@ -110,26 +116,27 @@ and only ever deletes the demo accounts' own data.
 
 ## 2-minute demo script
 1. **(0:00) Sign in** as `owner@demo.invalid`. The dashboard shows spend, GST this month, outstanding and overdue,
-   the monthly CGST/SGST/IGST chart (hover a bar or Tab to it), and "GSTR-3B due …, confirm on the GST portal".
+   the monthly CGST/SGST/IGST chart (hover a bar or Tab to it), and the GSTR-1 and GSTR-3B due dates.
 2. **(0:25) Excel:** click **GST summary (Excel)** and open the file: a month-by-month sheet with totals, and an
    invoice-wise sheet.
 3. **(0:40) Invoices:** filter **Payment = Overdue**; search "Pretend". Click **Export list to Excel**.
-4. **(0:55) Review:** open an invoice marked *Needs review*. The PDF is on the left and the fields on the right.
-   Change the total by ₹2: the totals check warns under the field. Put it back, then **Verify**.
+4. **(0:55) Review:** click **Clear filters**, then open an invoice marked *Needs review*. The PDF is on the left and the fields on the right.
+   Change the grand total by ₹2: a red box below it says "Grand total differs by ₹2.00". Put it back, then
+   **Verify**.
 5. **(1:15) Pay:** on the verified invoice click **Record a payment**, pay part of the balance, and see it as
    *Part paid*. **Vendors** now shows the new outstanding amount.
 6. **(1:35) Ask:** in **AI Assistant** click "Which invoices are overdue?" The answer has the exact ₹ figures and
    links to the invoices.
-7. **(1:50) Separation:** sign out and sign in as `other@demo.invalid`. That business has only its own 2 invoices.
+7. **(1:50) Separation:** click **Log out** and sign in as `other@demo.invalid`. That business has only its own 2 invoices.
 
 To show the AI reading a document, upload `backend/tests/fixtures/sample-invoice.pdf` (rule-based reading without a
 key; Gemini with one).
 
 ## Testing and lint
 ```powershell
-cd backend;    npm run lint; npm test; npm run docs:check   # 139 tests; OpenAPI vs routes
-cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 109 tests ("python -m pytest": pytest.exe may be blocked on Windows)
-cd frontend;   npm run lint; npm test; npm run build        # 146 tests (Vitest + Testing Library)
+cd backend;    npm run lint; npm test; npm run docs:check   # 145 tests; OpenAPI vs routes
+cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 110 tests ("python -m pytest": pytest.exe may be blocked on Windows)
+cd frontend;   npm run lint; npm test; npm run build        # 148 tests (Vitest + Testing Library)
 ```
 Real backend ↔ AI service check (both running with the same key): `cd backend; npm run test:integration`.
 Extraction accuracy: `cd ai-service; uv run python -m evaluation.run_eval --engine gemini` (needs a key) or

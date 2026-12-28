@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Building2, SearchX } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
@@ -10,6 +10,7 @@ import Badge from '../../components/ui/Badge';
 import { Loading, LoadError } from '../../components/ui/LoadState';
 import { listVendors } from '../../api/vendors';
 import { useApiData } from '../../hooks/useApiData';
+import { useSearchText } from '../../hooks/useSearchText';
 import { formatINR, formatDate } from '../../utils/format';
 
 const LIMIT = 20;
@@ -29,14 +30,7 @@ export default function VendorsPage() {
   const key = JSON.stringify({ q, sort, page });
   const { data, error, loading, reload } = useApiData((signal) => listVendors({ q: q || undefined, sort, page, limit: LIMIT }, { signal }), [key]);
 
-  const [text, setText] = useState(q);
-  useEffect(() => setText(q), [q]);
-  useEffect(() => {
-    if (text.trim() === q) return undefined;
-    const t = setTimeout(() => set('q', text.trim()), 350);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text]);
+  const [text, setText] = useSearchText(q, (value) => set('q', value));
 
   function set(k, v) {
     setParams((prev) => {

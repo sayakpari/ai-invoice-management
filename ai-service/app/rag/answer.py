@@ -22,12 +22,21 @@ SMALL_NUMBER_OK = 100  # small integers (days, percentages, counts up to 100 han
 
 # ----------------------------------------------------------------------------- templates
 
+ISO_DATE_RX = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+
+
+def _display_date(value):
+    """'2026-12-01' -> '01/12/2026' (Indian format, as on every screen); anything else unchanged."""
+    m = ISO_DATE_RX.fullmatch(value) if isinstance(value, str) else None
+    return f"{m[3]}/{m[2]}/{m[1]}" if m else value
+
+
 def _fmt_cell(value, kind: str) -> str:
     if value is None:
         return "—"
     if kind == "money" and isinstance(value, int):
         return format_inr(value)
-    return str(value)
+    return str(_display_date(value) if kind == "date" else value)
 
 
 def _row_line(row: dict, columns: list[dict]) -> str:
@@ -102,7 +111,7 @@ def _allowed(req: AnswerRequest) -> tuple[set[int], set[str], list[str]]:
             if kinds.get(k) in MONEY_KINDS and isinstance(v, int):
                 money.add(v)
             elif isinstance(v, str):
-                literals.append(v)
+                literals += [v, _display_date(v)]
             else:
                 add_number(v)
     for v in (f.get("filters") or {}).values():
@@ -173,7 +182,7 @@ def _facts_for_prompt(req: AnswerRequest) -> str:
     cols = {c.get("key"): c.get("kind") for c in f.get("columns", [])}
     rows = []
     for r in f.get("rows", [])[:20]:
-        rows.append({k: (format_inr(v) if cols.get(k) == "money" and isinstance(v, int) else v) for k, v in r.items() if k != "invoiceId"})
+        rows.append({k: (format_inr(v) if cols.get(k) == "money" and isinstance(v, int) else _display_date(v)) for k, v in r.items() if k != "invoiceId"})
     compact = {
         "title": f.get("title"), "summary": [{"label": s.get("label"), "display": s.get("display")} for s in f.get("summary", [])],
         "rows": rows, "totalRows": len(f.get("rows", [])), "filters": f.get("filters"), "notes": f.get("notes"), "empty": f.get("empty", False),

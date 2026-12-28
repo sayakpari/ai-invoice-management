@@ -155,3 +155,14 @@ def test_help_and_unsupported_never_call_the_llm(fake_llm):
         res = A.answer(areq(facts={"intent": intent, "summary": [], "rows": [], "columns": []}))
         assert res.mode == "template"
     assert fake_llm.calls == []
+
+
+def test_answers_show_dates_in_indian_format(fake_llm, monkeypatch):
+    req = AnswerRequest(question="How much do I owe Sharma Traders?", today="2026-12-10", plan={"intent": "outstanding"}, facts=FACTS)
+    text = A.template_answer(req)
+    assert "Due: 01/12/2026" in text and "2026-12-01" not in text
+    # the model is given the same format, and repeating it is not treated as an invented number
+    fake_llm.texts.append("You owe ₹11,800.00 for ST/2026/001, due on 01/12/2026.")
+    assert A.answer(req).mode == "llm"
+    prompt = fake_llm.calls[-1]["contents"][0]
+    assert "01/12/2026" in prompt.split("FACTS:")[1]

@@ -7,14 +7,13 @@ export are out of scope.
 
 ## Summary
 
-- **The full app could not be run today.** It needs MongoDB. Windows Smart App Control blocks the MongoDB program
-  the project downloads (it is not digitally signed), and there is no other database on this machine.
-- So nothing that saves or loads data is marked Done, even where the code looks complete.
-- What could run mostly works: AI service, tax checks, reading digital PDFs, frontend tests and build.
-- **Fixed since the audit:** impossible dates, GSTIN state codes, HSN/SAC format, the README demo step, and an AI service
-  start-up failure caused by blank settings.
-- No API keys or `.env` files were found in the repository or its history. Local `.env` files now exist, hold only
-  placeholders, and are ignored by Git.
+- **The full app now runs on this computer with MongoDB Atlas.** All three parts were started and tested together in
+  a real browser (Microsoft Edge), with real data in Atlas.
+- Every step of the README demo works, after the fixes listed below.
+- One business cannot see or change another business's bills, on screen or by calling the API directly.
+- The 110 automated backend tests that need a database have still not run since these changes. Windows blocks their
+  temporary database, and they are deliberately never run against Atlas.
+- Not tested: reading photos and scans, real AI, email, cloud file storage, and any deployment.
 
 ## What was run
 
@@ -22,15 +21,17 @@ export are out of scope.
 |---|---|
 | Install: backend, frontend, AI service | OK |
 | Backend lint | Passed |
-| Backend tests | **29 passed, 110 cancelled, 0 failed, out of 139.** The cancelled ones need MongoDB, which could not start (`spawn UNKNOWN`) |
+| Backend tests | **35 passed, 0 failed.** The other 110 of 145 need a temporary database that Windows blocks; not run |
 | Backend API docs check | Passed, 52 of 52 routes match |
-| AI service lint and tests | Passed, 109 of 109 |
-| Frontend lint | 0 errors, 16 warnings |
-| Frontend tests | Passed, 146 of 146 (they use a fake backend) |
+| AI service lint and tests | Passed, 110 of 110 |
+| Frontend lint | 0 errors, 15 warnings |
+| Frontend tests | Passed, 148 of 148 (they use a fake backend) |
 | Frontend build | OK. Warning: the main file is 529 kB, over the 500 kB advice |
 | Start AI service | OK, using the new `ai-service/.env`. No Gemini key, no Tesseract |
-| Start backend | **Stops at the database**, as expected: `MONGODB_URI` in `backend/.env` is still a placeholder |
-| Demo data and the backend-to-AI integration check | **Not run:** both need MongoDB |
+| Start backend | OK, connected to Atlas |
+| Demo data | OK: loaded into an empty Atlas database, 13 bills, all passed the GST checks |
+| README demo, in Edge | All 7 steps work |
+| Feature test, in Edge | Two new test businesses, covering every feature marked "Tested in Edge" below. They were deleted afterwards |
 | Reading 5 sample invoices without AI | 85 of 85 fields correct. These are clean, made-up PDFs, so real invoices will score lower |
 | Dependency check | Frontend: 0 issues. Backend: 2 moderate, in the development tool `nodemon`. AI service: 1 (`pillow` 13.0.0, CVE-2026-137940) |
 
@@ -40,28 +41,31 @@ have worked. The block was not bypassed.
 
 ## Features
 
-"Stand-in data" means the real code ran, but with made-up data in place of the database.
+"Tested in Edge" means a real browser, the real backend and AI service, and the Atlas database.
 
 | Feature | Status | Evidence (file or test) | What is left |
 |---|---|---|---|
-| Login and roles | Partly done | Ran: weak password, bad email and unknown fields refused; no token gives 401; accountant blocked from deleting, settings and team (403, stand-in user). `authService.js`, `permissions.js`. Not tested: real sign-up, login, logout, reset | Test with a database. The platform admin has no screens and sees a dashboard error after login |
+| Login and roles | Done | Tested in Edge: register, login, wrong password, logout, staying signed in after a reload. An accountant has no Delete button and the API refuses (403) | Password reset not tested in the browser. The platform admin has no screens |
 | Customers | Out of scope | Decision above | Nothing |
-| Vendors | Partly done | List, view and edit exist; `POST /api/vendors` gives 404. `vendorService.js`. Not tested with a database | Vendors can only be created by verifying an invoice. No add or delete |
+| Vendors | Done (view and edit) | Tested in Edge: created by verifying a bill, not duplicated, edits are kept | No add or delete |
 | Product catalogue | Out of scope | Decision above | Nothing |
 | Sales invoices | Out of scope | Decision above; also in `docs/SRS.md` | Nothing |
 | HSN/SAC format check | Done | Ran live: `ABC!` gives a warning; 4, 6 and 8 digit codes pass. `validation/engine.py`, `test_validation.py` | It checks the format only, not whether the code exists |
-| Bill upload | Partly done | Upload only; `POST /api/invoices` gives 404. `UploadPanel.jsx`. Saving not tested | Test with a database. Typing a bill in by hand works only on an uploaded file |
-| Invoice edit and delete | Partly done | Edit screen ran in Edge with stand-in data; accountant delete refused (403). Real save and delete not tested | Test with a database |
+| Bill upload | Done for digital PDFs | Tested in Edge: PDF stored, read and shown; wrong file type refused | Photos and scans: see AI invoice extraction |
+| Bill edit and delete | Done | Tested in Edge: edits are kept after a reload, unsaved changes are protected, a deleted bill is gone | Nothing |
 | GSTIN validation | Done (format only) | Tests: bad format, bad checksum and unknown state codes are refused by the backend and AI service, and unknown codes by the sign-up form. All three use the same list (`gst-state-codes.json`), and a test fails if the copies differ | No check against the government portal |
-| CGST/SGST vs IGST | Partly done | Ran live: correct invoices pass; wrong tax type, unequal CGST/SGST, mixed taxes and wrong rate are all flagged. `validation/engine.py` | It checks tax but does not calculate it for the user |
+| CGST/SGST vs IGST | Done (checking only) | Tested in Edge: IGST inside one state, a wrong total, a wrong state code and a wrong HSN code are all shown, and verifying asks first | It checks tax but does not calculate it for the user |
 | Totals and rounding | Done (checking only) | Ran live: ₹1 off is a rounding note, ₹2 off is an error. Amounts are kept in whole paise | Nothing |
-| Duplicate invoice check | Partly done | Matching rules ran: same number in another format is exact; one digit off is possible. `duplicateService.js`. Database search and the "verify anyway" step not tested | Test with a database. Two bills from one vendor with the same amount a month apart also score as possible duplicates (0.76) |
-| AI invoice extraction | Partly done | Ran live: the digital sample PDF was read correctly by rules, not AI. Photos fail with a clear message | Gemini never tested (no key). Scans and photos do not work without Gemini or Tesseract |
+| Duplicate bill check | Done | Tested in Edge: the same bill uploaded twice gives a warning, and verifying asks first | Two bills from one vendor with the same amount a month apart can also be flagged |
+| AI invoice extraction | Partly done | Tested in Edge: a digital PDF is read correctly by rules, not AI. A photo gives a clear message and can be typed in | Gemini never tested (no key). Scans and photos need Gemini or Tesseract |
 | PDF export | Out of scope | Decision above | Nothing. Excel export exists: both files were generated from stand-in data |
-| GST reports | Partly done | Excel GST summary generated from stand-in data. `exportService.js`. Real monthly totals not tested | No GSTR-1 or GSTR-3B report, only date reminders. Purchase invoices only |
-| Dashboard | Partly done | Frontend tests pass with a fake backend. `DashboardPage.jsx`, `analyticsService.js` | Real figures not tested |
-| Input validation and error handling | Partly done | Ran: clear 400, 401, 403 and 404 answers; impossible dates give 400 on invoice list, edit and export, payments and vendor analytics (`backend/tests/validation.test.js`) | Test with a database |
-| Tests | Partly done | 109 AI and 146 frontend pass; backend 29 of 139 could run | Get the 110 database tests running |
+| GST reports | Done (Excel summary) | Downloaded in Edge and opened: monthly totals match the dashboard | No GSTR-1 or GSTR-3B report, only date reminders |
+| Dashboard | Done | Tested in Edge: totals, GST by month, outstanding and overdue, from real data | Nothing |
+| Payments | Done | Tested in Edge: part payment, overpayment refused, deleting restores the balance | Nothing |
+| Separation between businesses | Done | Tested in Edge, plus 9 direct API attempts (read, document, edit, verify, reject, delete, pay, read vendor, edit vendor): all refused with 404 | Nothing |
+| AI Assistant | Partly done | Tested in Edge: "Which invoices are overdue?" gives correct figures and links, using rules | Gemini never tested |
+| Input validation and error handling | Done | Tested live: clear 400, 401, 403 and 404 answers; 31 February is refused on screen and by the API | Nothing |
+| Tests | Partly done | 110 AI, 148 frontend and 35 backend tests pass | Run the other 110 backend tests on GitHub |
 | README | Partly done | Setup, demo script (step 4 fixed) and test commands are there | Explain the Windows block. `docs/SRS.md` and part of `docs/TESTING.md` still say the frontend is not built |
 | Deployment | Not started | Only settings files exist: `render.yaml`, `vercel.json`, `ci.yml` | Nothing is deployed. `ci.yml` runs all three test suites on Linux, but has not been confirmed on GitHub because nothing was pushed |
 
@@ -76,43 +80,48 @@ understanding ran correctly on 4 questions, using rules. Email, Cloudinary and A
    service used to accept for old Andhra Pradesh, is not on that list, so it is now refused; Andhra Pradesh is 37.
    A wrong supplier GSTIN on a bill can still be saved, and the GST check then marks it as an error.
 3. HSN/SAC codes that are not 4, 6 or 8 digits give a warning.
-4. README demo step 4 now says ₹2. The rounding tolerance did not change.
+4. README demo step 4 now uses ₹2. The rounding tolerance did not change.
 5. Found while creating the `.env` files: the AI service could not start from a copy of its own `.env.example`, because
    two blank price settings were rejected. Blank now means "not set".
 
+### Found by running the real app
+6. The backend could not find Atlas from this computer: Node.js cannot use its DNS settings. There is now a
+   `DNS_SERVERS` setting, and the error message says how to use it. It is set in `backend/.env` here.
+7. An Atlas address without a database name would have silently used a database called `test`. It now uses `ai_invoice`.
+8. On Invoices, **Clear filters** after a search brought the old filter back, and a filter chosen while typing was
+   lost. The Vendors search had the same fault.
+9. The assistant wrote dates as 2026-12-01; they are now 01/12/2026 like everywhere else.
+10. README: added Atlas setup, and the demo steps now match the words on screen.
+11. Backend tests can no longer read the database address in `backend/.env`.
+
 ## Problems still open
 
-1. **No usable database on this machine.** Blocks the demo and 110 tests.
-2. **The platform admin has no usable screen.**
-3. From reading the code, not run: a verified invoice can be edited so its totals are wrong, and it stays verified and
-   counted. If the AI service is down, an invoice can be verified with no GST check.
+1. The 110 database tests cannot run on this computer.
+2. The platform admin has no usable screen.
+3. From reading the code, not run: a verified bill can be edited so its totals are wrong, and it stays verified and
+   counted. If the AI service is down, a bill can be verified with no GST check.
 
 ## Pending tasks, in order
 
-### Needed for a working demo
-1. Put the MongoDB Atlas connection string in `backend/.env`, variable `MONGODB_URI`.
-2. Replace the placeholder secrets: `JWT_SECRET` and `AI_SERVICE_KEY` in `backend/.env`, and `INTERNAL_API_KEY` in
-   `ai-service/.env` (it must equal `AI_SERVICE_KEY`). The placeholders work only for local development.
-3. Load the demo data with `npm run seed:demo -- --allow-remote`, into an empty database.
-4. Walk through the README demo and fix whatever fails.
-5. Add a Gemini key if the demo must read photos or scans, or show real AI. Check Google's pricing first.
-
 ### Important next
-6. Push the branch so GitHub Actions runs the 110 database tests on Linux.
-7. Decide what happens when a verified invoice is edited to have errors.
-8. Update `pillow`, then `nodemon`.
-9. Correct the outdated documents.
+1. Push the branch so GitHub Actions runs the 110 database tests on Linux.
+2. Replace the placeholder secrets before anyone else uses the app: `JWT_SECRET` and `AI_SERVICE_KEY` in
+   `backend/.env`, and `INTERNAL_API_KEY` in `ai-service/.env` (it must equal `AI_SERVICE_KEY`).
+3. Decide what happens when a verified bill is edited to have errors.
+4. Add a Gemini key if the app must read photos or scans. Check Google's pricing first.
+5. Update `pillow`, then `nodemon`.
+6. Correct the outdated documents.
 
 ### Later
-10. Add-vendor form and admin screens.
-11. GSTR-style reports for purchases, if wanted.
-12. Deploy, then test email and file storage.
+7. Add-vendor form and admin screens.
+8. GSTR-style reports for purchases, if wanted.
+9. Deploy, then test email and file storage.
 
 ## Secrets check
 
 - No `.env` file is tracked, and none appears anywhere in the Git history. Only `.env.example` files are there, with the
   secret values left empty.
-- `backend/.env`, `ai-service/.env` and `frontend/.env` now exist locally with placeholders only. Git ignores all three
+- `backend/.env` now holds the real Atlas address; the other keys are placeholders. Git ignores all three `.env` files
   (checked with `git check-ignore`).
 - The full history was searched for Google, OpenAI-style, AWS and GitHub keys, private keys, login tokens, and database
   or Cloudinary addresses containing passwords. The only matches were two made-up `example` database addresses in

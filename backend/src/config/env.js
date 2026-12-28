@@ -4,6 +4,7 @@
  * Every other module reads config from here — never from process.env directly —
  * so missing/invalid configuration fails fast at startup.
  */
+const net = require('net');
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
 const { z } = require('zod');
@@ -18,6 +19,11 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(5000),
   MONGODB_URI: z.string().optional(),
+  // Optional, comma-separated IP addresses: only for computers where Node.js cannot use the system DNS.
+  DNS_SERVERS: z.string().default('').refine(
+    (v) => v.split(',').map((s) => s.trim()).filter(Boolean).every((s) => net.isIP(s)),
+    'must be IP addresses separated by commas, e.g. 1.1.1.1,8.8.8.8',
+  ),
   JWT_SECRET: z.string().optional(),
   JWT_EXPIRES_IN: z.string().default('1d'),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
@@ -111,6 +117,7 @@ function loadEnv(raw) {
   if (!env.JWT_SECRET) env.JWT_SECRET = DEV_JWT_SECRET;
 
   env.corsOrigins = env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean);
+  env.dnsServers = env.DNS_SERVERS.split(',').map((s) => s.trim()).filter(Boolean);
   env.isProd = env.NODE_ENV === 'production';
   env.isTest = env.NODE_ENV === 'test';
   env.emailConfigured = Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);

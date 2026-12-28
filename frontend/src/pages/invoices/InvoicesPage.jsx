@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { FileText, SearchX, Search } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
@@ -15,6 +15,7 @@ import { exportInvoices } from '../../api/exports';
 import { StatusBadge, PaymentBadge, STATUS_INFO, PAYMENT_INFO, isBusy } from '../../components/invoices/StatusBadges';
 import { listInvoices } from '../../api/invoices';
 import { useApiData } from '../../hooks/useApiData';
+import { useSearchText } from '../../hooks/useSearchText';
 import { formatINR, formatDate } from '../../utils/format';
 
 const PAGE_SIZE = 20;
@@ -49,14 +50,7 @@ export default function InvoicesPage() {
   const { data, error, loading, reload } = useApiData((signal) => listInvoices(query, { signal }), [queryKey]);
 
   // Search box: typed text is applied after a short pause (no request per keystroke).
-  const [searchText, setSearchText] = useState(filters.search);
-  useEffect(() => setSearchText(filters.search), [filters.search]);
-  useEffect(() => {
-    if (searchText.trim() === filters.search) return undefined;
-    const t = setTimeout(() => setFilter('search', searchText.trim()), 350);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchText]);
+  const [searchText, setSearchText] = useSearchText(filters.search, (value) => setFilter('search', value));
 
   const anyBusy = data?.items?.some((i) => isBusy(i.status));
   useEffect(() => {
