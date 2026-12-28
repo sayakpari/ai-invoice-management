@@ -5,9 +5,10 @@ check the GST arithmetic, review and verify, track payments and due dates, see G
 and ask questions such as *"How much do I owe Fictional Paper Supplies?"*, answered with exact figures from the
 database.
 
-> **Status (2026-12-24):** all screens are built and tested with automated tests. Gemini, Tesseract OCR, Atlas
-> Vector Search, Cloudinary and SMTP are implemented but **not verified against the real services** (no keys or
-> accounts were available), and nothing is deployed. See [Limitations](#limitations) and [PROGRESS.md](PROGRESS.md).
+> **Status (2026-12-28):** all screens are built and tested, and the app has been run in a real browser with MongoDB
+> Atlas and Gemini reading 5 made-up bills. Tesseract OCR, Atlas Vector Search, Cloudinary and SMTP are implemented but
+> **not verified against the real services**, and nothing is deployed. See [STATUS.md](STATUS.md) and
+> [Limitations](#limitations).
 
 ## Contents
 [Features](#features) · [Architecture](#architecture) · [Setup](#setup-windows-powershell) · [Demo data](#demo-data) ·
@@ -92,6 +93,9 @@ cd frontend;   npm run dev                                              # app on
 ```
 Open http://localhost:5173. API docs: http://localhost:5000/api/docs.
 
+**Privacy:** on Gemini's free plan, Google may use what you send, including uploaded bills, to improve its products
+([pricing page](https://ai.google.dev/gemini-api/docs/pricing)). Use made-up bills on the free plan; real ones need a paid plan.
+
 Without `GEMINI_API_KEY` the app still works: digital PDFs are read from their text layer, the assistant uses
 rule-based planning and template answers, and scanned invoices fail with a clear message (enter them by hand).
 
@@ -135,7 +139,7 @@ key; Gemini with one).
 ## Testing and lint
 ```powershell
 cd backend;    npm run lint; npm test; npm run docs:check   # 145 tests; OpenAPI vs routes
-cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 110 tests ("python -m pytest": pytest.exe may be blocked on Windows)
+cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 125 tests ("python -m pytest": pytest.exe may be blocked on Windows)
 cd frontend;   npm run lint; npm test; npm run build        # 148 tests (Vitest + Testing Library)
 ```
 Real backend ↔ AI service check (both running with the same key): `cd backend; npm run test:integration`.
@@ -157,10 +161,11 @@ storage; the backend refuses to start with local file storage in production. Ste
   retries safe (GET) requests for up to 90 seconds. Saves, payments and uploads are never retried automatically.
 
 ## Limitations
-- **Not verified:** GitHub Actions has never run (nothing pushed); no deployment exists.
-- **Not verified against real services:** Gemini (extraction, chat, embeddings), Tesseract OCR, Atlas Vector Search,
+- **Not verified:** no deployment exists.
+- **Not verified against real services:** Gemini for the assistant and for search, Tesseract OCR, Atlas Vector Search,
   Cloudinary and SMTP email. The code paths are tested with fakes only.
-- **AI accuracy is unknown** for Gemini: the evaluation harness exists but has not been run (no key). The
+- **AI accuracy on real bills is unknown.** Gemini read all 246 printed values on 5 made-up bills correctly
+  ([results](ai-service/evaluation/results/gemini-bills.md)), but those were computer-made pictures, not camera photos. The
   rule-based reader scored 85/85 fields on 5 clean digital samples, which says little about real scans or photos.
 - GST checks cover arithmetic, tax type and GSTIN format/checksum. They do not confirm a GSTIN with the government,
   and filing due dates are configurable reminders, not official dates.

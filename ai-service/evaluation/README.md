@@ -6,6 +6,8 @@ Compares what the extractor reads from an invoice with the correct answers, fiel
   checksum). Each holds the invoice text (rendered to a digital PDF at run time) and `expected`, the correct answers
   in the API wire format (amounts in paise, dates `YYYY-MM-DD`).
 - `run_eval.py` — runs one engine over the samples and writes `results/<engine>.md` and `.json`.
+- `bills/` — 5 **fictional** bills as pictures (clear photo, tilted photo, scan, 12 items, wrong tax) with the correct
+  values in `expected.json`. Uploaded by hand or browser; automated tests never send them to Gemini.
 - `results/` — the last real run of each engine.
 
 ```bash
@@ -21,7 +23,8 @@ unless it is on the free tier.
 
 | Engine | Result |
 |---|---|
-| Gemini vision (production path) | **Not run** — no `GEMINI_API_KEY` was available. |
+| Gemini vision, the 5 pictures in `bills/`, through the browser | 246 / 246 printed values correct: [results/gemini-bills.md](results/gemini-bills.md) |
+| Gemini vision, `run_eval.py` samples | **Not run**, to stay within the free limits. |
 | Rule-based fallback | 85 / 85 fields correct on these 5 samples. Clean digital PDFs with standard labels suit this parser, so real scans and photos will score lower. |
 
 Numbers only ever come from a real run. Five invoices is a smoke test, not a benchmark: one mistake moves a

@@ -53,7 +53,8 @@ database; notifications and GST filing settings load; a second business sees onl
 "Invoice not found" for the first business's invoice URL; no unexpected browser console errors.
 Two dashboard layout bugs found by screenshot were fixed (chart legend overlapping the top axis label; filing
 reminder card squeezing its text).
-**Not verified:** Gemini, OCR, Cloudinary, SMTP, Atlas Vector Search, GitHub Actions on GitHub, any deployment.
+**Not verified:** Gemini for the assistant and embeddings, OCR, Cloudinary, SMTP, Atlas Vector Search, any deployment.
+Gemini reading of bills and GitHub Actions were verified on 2026-12-28: see [STATUS.md](../STATUS.md).
 
 ## What is covered
 
@@ -149,7 +150,7 @@ as *failed* and the user can retry or enter the data manually.
 ## Not yet tested (and why)
 | Item | Reason |
 |---|---|
-| Real Gemini extraction / planning / answers / embeddings | No API key available; covered by a fake provider only |
+| Real Gemini planning / answers / embeddings | Covered by a fake provider only (extraction was checked by hand with 5 made-up bills) |
 | Real Tesseract OCR recognition | Not installed on the dev machine (wiring verified with a stub — see *OCR status*) |
 | Atlas `$vectorSearch` | Requires an Atlas cluster with the vector index |
 | Real SMTP delivery, Cloudinary storage | No provider credentials |

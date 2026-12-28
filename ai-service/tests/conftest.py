@@ -51,6 +51,15 @@ class FakeLLM:
         return "fake-embedding", self.embed_fn(texts)
 
 
+@pytest.fixture(autouse=True)
+def no_real_gemini(monkeypatch):
+    """A test that tries to create the real Gemini client fails, even if a developer's key is present."""
+    def refuse(self, settings):
+        raise AssertionError("tests must never call Gemini")
+
+    monkeypatch.setattr("app.services.llm.GeminiLLM.__init__", refuse)
+
+
 @pytest.fixture
 def fake_llm(monkeypatch):
     llm = FakeLLM()

@@ -1,0 +1,372 @@
+[
+ {
+  "id": "1-clear-photo",
+  "file": "1-clear-photo.jpg",
+  "expected": {
+   "vendor": {
+    "name": "Banyan Lamp House",
+    "gstin": "27BNYNL0011J1ZY",
+    "address": "Shed 7, Pretend Estate, Pune, Maharashtra 411019"
+   },
+   "customer": {
+    "name": "Lantern Street Stores",
+    "gstin": "27LNTRN0008H1ZJ"
+   },
+   "invoiceNumber": "BLH/26-27/0418",
+   "invoiceDate": "2026-12-04",
+   "dueDate": "2027-01-03",
+   "paymentTerms": "Net 30",
+   "poNumber": null,
+   "placeOfSupply": "Maharashtra (27)",
+   "subtotal": null,
+   "discount": null,
+   "taxableValue": 1893000,
+   "cgst": 170370,
+   "sgst": 170370,
+   "igst": null,
+   "otherCharges": null,
+   "roundOff": null,
+   "grandTotal": 2233740,
+   "items": [
+    {
+     "description": "LED tube light 20W",
+     "hsnSac": "9405",
+     "quantity": 60,
+     "unit": "Nos",
+     "unitPrice": 18550,
+     "taxRate": 18,
+     "taxableValue": 1113000,
+     "lineTotal": 1313340
+    },
+    {
+     "description": "Extension board 4-way",
+     "hsnSac": "8536",
+     "quantity": 25,
+     "unit": "Nos",
+     "unitPrice": 31200,
+     "taxRate": 18,
+     "taxableValue": 780000,
+     "lineTotal": 920400
+    }
+   ]
+  }
+ },
+ {
+  "id": "2-tilted-photo",
+  "file": "2-tilted-photo.jpg",
+  "expected": {
+   "vendor": {
+    "name": "Cobalt Kite Fabrics",
+    "gstin": "24CBLTK0012K1ZR",
+    "address": "22 Make-Believe Market, Surat, Gujarat 395003"
+   },
+   "customer": {
+    "name": "Lantern Street Stores",
+    "gstin": "27LNTRN0008H1ZJ"
+   },
+   "invoiceNumber": "CKF-1187",
+   "invoiceDate": "2026-11-08",
+   "dueDate": "2026-12-08",
+   "paymentTerms": "30 days",
+   "poNumber": null,
+   "placeOfSupply": "Maharashtra (27)",
+   "subtotal": null,
+   "discount": null,
+   "taxableValue": 1786500,
+   "cgst": null,
+   "sgst": null,
+   "igst": 89325,
+   "otherCharges": 35000,
+   "roundOff": null,
+   "grandTotal": 1910825,
+   "items": [
+    {
+     "description": "Printed cotton cloth",
+     "hsnSac": "5208",
+     "quantity": 140,
+     "unit": "Mtr",
+     "unitPrice": 9675,
+     "taxRate": 5,
+     "taxableValue": 1354500,
+     "lineTotal": 1422225
+    },
+    {
+     "description": "Polyester lining",
+     "hsnSac": "5407",
+     "quantity": 80,
+     "unit": "Mtr",
+     "unitPrice": 5400,
+     "taxRate": 5,
+     "taxableValue": 432000,
+     "lineTotal": 453600
+    }
+   ]
+  }
+ },
+ {
+  "id": "3-scan",
+  "file": "3-scan.pdf",
+  "expected": {
+   "vendor": {
+    "name": "Quarrystone Tools",
+    "gstin": "27QRYST0013L1ZN",
+    "address": "Gala 3, Imaginary Compound, Thane, Maharashtra 400604"
+   },
+   "customer": {
+    "name": "Lantern Street Stores",
+    "gstin": "27LNTRN0008H1ZJ"
+   },
+   "invoiceNumber": "QT/2026/0093",
+   "invoiceDate": "2026-10-06",
+   "dueDate": "2026-11-05",
+   "paymentTerms": "Net 30",
+   "poNumber": "PO-5521",
+   "placeOfSupply": "Maharashtra (27)",
+   "subtotal": null,
+   "discount": null,
+   "taxableValue": 1963200,
+   "cgst": 176688,
+   "sgst": 176688,
+   "igst": null,
+   "otherCharges": null,
+   "roundOff": 24,
+   "grandTotal": 2316600,
+   "items": [
+    {
+     "description": "Angle grinder 850W",
+     "hsnSac": "8467",
+     "quantity": 6,
+     "unit": "Nos",
+     "unitPrice": 234900,
+     "taxRate": 18,
+     "taxableValue": 1409400,
+     "lineTotal": 1663092
+    },
+    {
+     "description": "Cutting disc 4 inch",
+     "hsnSac": "6804",
+     "quantity": 120,
+     "unit": "Nos",
+     "unitPrice": 2840,
+     "taxRate": 18,
+     "taxableValue": 340800,
+     "lineTotal": 402144
+    },
+    {
+     "description": "Safety goggles",
+     "hsnSac": "9004",
+     "quantity": 15,
+     "unit": "Nos",
+     "unitPrice": 14200,
+     "taxRate": 18,
+     "taxableValue": 213000,
+     "lineTotal": 251340
+    }
+   ]
+  }
+ },
+ {
+  "id": "4-multi-item",
+  "file": "4-multi-item.png",
+  "expected": {
+   "vendor": {
+    "name": "Saffron Shelf Wholesale",
+    "gstin": "27SFRNS0014M1ZP",
+    "address": "Plot 40, Fictional Nagar, Kolhapur, Maharashtra 416001"
+   },
+   "customer": {
+    "name": "Lantern Street Stores",
+    "gstin": "27LNTRN0008H1ZJ"
+   },
+   "invoiceNumber": "SSW/D/2208",
+   "invoiceDate": "2026-12-12",
+   "dueDate": "2026-12-27",
+   "paymentTerms": "15 days",
+   "poNumber": null,
+   "placeOfSupply": "Maharashtra (27)",
+   "subtotal": null,
+   "discount": null,
+   "taxableValue": 6692520,
+   "cgst": 386930,
+   "sgst": 386930,
+   "igst": null,
+   "otherCharges": null,
+   "roundOff": 20,
+   "grandTotal": 7466400,
+   "items": [
+    {
+     "description": "Basmati rice 5 kg",
+     "hsnSac": "1006",
+     "quantity": 30,
+     "unit": "Bag",
+     "unitPrice": 41200,
+     "taxRate": 5,
+     "taxableValue": 1236000,
+     "lineTotal": 1297800
+    },
+    {
+     "description": "Toor dal 1 kg",
+     "hsnSac": "0713",
+     "quantity": 48,
+     "unit": "Pkt",
+     "unitPrice": 13850,
+     "taxRate": 5,
+     "taxableValue": 664800,
+     "lineTotal": 698040
+    },
+    {
+     "description": "Sunflower oil 1 L",
+     "hsnSac": "1512",
+     "quantity": 60,
+     "unit": "Btl",
+     "unitPrice": 12600,
+     "taxRate": 5,
+     "taxableValue": 756000,
+     "lineTotal": 793800
+    },
+    {
+     "description": "Tea dust 500 g",
+     "hsnSac": "0902",
+     "quantity": 40,
+     "unit": "Pkt",
+     "unitPrice": 16425,
+     "taxRate": 5,
+     "taxableValue": 657000,
+     "lineTotal": 689850
+    },
+    {
+     "description": "Bath soap 100 g",
+     "hsnSac": "3401",
+     "quantity": 144,
+     "unit": "Nos",
+     "unitPrice": 3180,
+     "taxRate": 18,
+     "taxableValue": 457920,
+     "lineTotal": 540346
+    },
+    {
+     "description": "Shampoo 340 ml",
+     "hsnSac": "3305",
+     "quantity": 36,
+     "unit": "Nos",
+     "unitPrice": 21400,
+     "taxRate": 18,
+     "taxableValue": 770400,
+     "lineTotal": 909072
+    },
+    {
+     "description": "Toothpaste 150 g",
+     "hsnSac": "3306",
+     "quantity": 72,
+     "unit": "Nos",
+     "unitPrice": 8850,
+     "taxRate": 18,
+     "taxableValue": 637200,
+     "lineTotal": 751896
+    },
+    {
+     "description": "Dish wash bar",
+     "hsnSac": "3402",
+     "quantity": 96,
+     "unit": "Nos",
+     "unitPrice": 1875,
+     "taxRate": 18,
+     "taxableValue": 180000,
+     "lineTotal": 212400
+    },
+    {
+     "description": "Notebook 200 pages",
+     "hsnSac": "4820",
+     "quantity": 100,
+     "unit": "Nos",
+     "unitPrice": 4200,
+     "taxRate": 18,
+     "taxableValue": 420000,
+     "lineTotal": 495600
+    },
+    {
+     "description": "Ball pen blue (box)",
+     "hsnSac": "9608",
+     "quantity": 25,
+     "unit": "Box",
+     "unitPrice": 9600,
+     "taxRate": 18,
+     "taxableValue": 240000,
+     "lineTotal": 283200
+    },
+    {
+     "description": "Steel water bottle",
+     "hsnSac": "7323",
+     "quantity": 18,
+     "unit": "Nos",
+     "unitPrice": 34900,
+     "taxRate": 18,
+     "taxableValue": 628200,
+     "lineTotal": 741276
+    },
+    {
+     "description": "Home delivery charge",
+     "hsnSac": "996813",
+     "quantity": 1,
+     "unit": "Nos",
+     "unitPrice": 45000,
+     "taxRate": 18,
+     "taxableValue": 45000,
+     "lineTotal": 53100
+    }
+   ]
+  }
+ },
+ {
+  "id": "5-wrong-tax",
+  "file": "5-wrong-tax.jpg",
+  "expected": {
+   "vendor": {
+    "name": "Marigold Print Works",
+    "gstin": "27MRGLD0015N1ZX",
+    "address": "9 Unreal Lane, Nagpur, Maharashtra 440002"
+   },
+   "customer": {
+    "name": "Lantern Street Stores",
+    "gstin": "27LNTRN0008H1ZJ"
+   },
+   "invoiceNumber": "MPW-0756",
+   "invoiceDate": "2026-12-15",
+   "dueDate": "2027-01-14",
+   "paymentTerms": "Net 30",
+   "poNumber": null,
+   "placeOfSupply": "Maharashtra (27)",
+   "subtotal": null,
+   "discount": null,
+   "taxableValue": 1724000,
+   "cgst": 184560,
+   "sgst": 184560,
+   "igst": null,
+   "otherCharges": null,
+   "roundOff": null,
+   "grandTotal": 2093120,
+   "items": [
+    {
+     "description": "Visiting cards (1000)",
+     "hsnSac": "4911",
+     "quantity": 12,
+     "unit": "Box",
+     "unitPrice": 65000,
+     "taxRate": 18,
+     "taxableValue": 780000,
+     "lineTotal": 920400
+    },
+    {
+     "description": "Letterheads A4 (500)",
+     "hsnSac": "4817",
+     "quantity": 8,
+     "unit": "Nos",
+     "unitPrice": 118000,
+     "taxRate": 18,
+     "taxableValue": 944000,
+     "lineTotal": 1113920
+    }
+   ]
+  }
+ }
+]

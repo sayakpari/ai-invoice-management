@@ -20,7 +20,7 @@ class Settings(BaseSettings):
 
     # Gemini (Google AI Studio key: https://aistudio.google.com/apikey)
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_chat_model: str | None = None  # defaults to gemini_model
     gemini_embedding_model: str = "gemini-embedding-001"
     embedding_dimensions: int = 768

@@ -39,7 +39,7 @@ class GeminiLLM:
             usage["estimatedCostUsd"] = round(inp / 1e6 * s.gemini_input_price_per_m + out / 1e6 * s.gemini_output_price_per_m, 6)
         return usage
 
-    def generate_json(self, *, contents: list, schema: type[T], system: str, model: str | None = None, temperature: float = 0.0) -> LLMResult:
+    def generate_json(self, *, contents: list, schema: type[T], system: str, model: str | None = None) -> LLMResult:
         from google.genai import errors, types
 
         model = model or self.settings.gemini_model
@@ -50,7 +50,6 @@ class GeminiLLM:
                 contents=contents,
                 config=types.GenerateContentConfig(
                     system_instruction=system,
-                    temperature=temperature,
                     response_mime_type="application/json",
                     response_json_schema=schema.model_json_schema(),
                     http_options=types.HttpOptions(timeout=int(self.settings.llm_timeout_seconds * 1000)),
@@ -65,9 +64,9 @@ class GeminiLLM:
             parsed = schema.model_validate_json(text)
         except ValidationError as e:
             raise ProviderError(f"Model output did not match the expected schema ({len(e.errors())} errors)") from e
-        return LLMResult(parsed, self._usage(resp, started), model)
+        return LLMResult(parsed, self._usage(resp, started), _answered_by(resp, model))
 
-    def generate_text(self, *, contents: list, system: str, model: str | None = None, temperature: float = 0.2) -> LLMResult:
+    def generate_text(self, *, contents: list, system: str, model: str | None = None) -> LLMResult:
         from google.genai import errors, types
 
         model = model or self.settings.gemini_chat_model or self.settings.gemini_model
@@ -75,13 +74,13 @@ class GeminiLLM:
         try:
             resp = self.client.models.generate_content(
                 model=model, contents=contents,
-                config=types.GenerateContentConfig(system_instruction=system, temperature=temperature, max_output_tokens=800),
+                config=types.GenerateContentConfig(system_instruction=system, max_output_tokens=800),
             )
         except errors.APIError as e:
             raise ProviderError(f"Gemini API error {getattr(e, 'code', '')}") from e
         except Exception as e:
             raise ProviderError(f"Gemini request failed: {type(e).__name__}") from e
-        return LLMResult((resp.text or "").strip(), self._usage(resp, started), model)
+        return LLMResult((resp.text or "").strip(), self._usage(resp, started), _answered_by(resp, model))
 
     def embed(self, texts: list[str], task_type: str) -> tuple[str, list[list[float]]]:
         from google.genai import errors, types
@@ -98,6 +97,11 @@ class GeminiLLM:
             raise ProviderError(f"Embedding request failed: {type(e).__name__}") from e
         vectors = [_normalize(list(e.values)) for e in resp.embeddings]
         return s.gemini_embedding_model, vectors
+
+
+def _answered_by(resp, requested: str) -> str:
+    """The model that really answered: Google silently redirects retired models to newer ones."""
+    return getattr(resp, "model_version", None) or requested
 
 
 def _normalize(v: list[float]) -> list[float]:
