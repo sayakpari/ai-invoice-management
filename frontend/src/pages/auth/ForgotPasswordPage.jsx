@@ -11,14 +11,15 @@ import { validateForgot } from '../../auth/validation';
 
 /**
  * POST /api/auth/forgot-password {email}. The backend answers the same way whether or not the
- * email has an account (no account enumeration), so this page always shows the same message.
+ * email has an account (no account enumeration), so this page never reveals it either: the message depends only on whether
+ * the server can send email.
  */
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState(null);
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [result, setResult] = useState(null); // null | 'sent' | 'no-email'
   const inputRef = useRef(null);
 
   async function onSubmit(e) {
@@ -32,8 +33,8 @@ export default function ForgotPasswordPage() {
     }
     setSubmitting(true);
     try {
-      await forgotPassword({ email: email.trim() });
-      setSent(true);
+      const res = await forgotPassword({ email: email.trim() });
+      setResult(res.sent ? 'sent' : 'no-email');
     } catch (err) {
       setFormError(toApiError(err).message);
     } finally {
@@ -47,7 +48,12 @@ export default function ForgotPasswordPage() {
       subtitle="Enter the email of your account. We will send you a link to choose a new password."
       footer={<>Remembered it? <Link to="/login" className="font-medium text-brand-700 hover:underline">Back to sign in</Link></>}
     >
-      {sent ? (
+      {result === 'no-email' ? (
+        <Alert type="error">
+          Email is not set up on this server, so it cannot send password reset links to anyone. Please contact the
+          person who runs this app.
+        </Alert>
+      ) : result === 'sent' ? (
         <Alert type="success">
           If an account exists for <strong>{email.trim()}</strong>, a reset link is on its way. The link works for 1 hour.
           Check your spam folder if it does not arrive.

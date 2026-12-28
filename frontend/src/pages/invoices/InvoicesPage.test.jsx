@@ -146,6 +146,17 @@ describe('upload', () => {
     await waitFor(() => expect(backend.calls('GET /invoices').length).toBeGreaterThan(listCallsBefore));
   });
 
+  test('an AI reading limit: the file is saved, the reason is shown and it can be opened to type it in', async () => {
+    backend.on('GET /invoices', listHandler([]));
+    backend.on('POST /invoices/upload', () => ({ status: 201, data: invoiceSummary({ id: 'lim1', status: 'failed', processingError: 'AI reading limit reached: 50 documents a day for your business. Try again tomorrow.' }) }));
+    await renderSignedIn(backend, '/invoices');
+    await screen.findByText('No invoices yet');
+    fireEvent.change(input(), { target: { files: [pdf()] } });
+    expect(await screen.findByText(/Saved, but not read by the AI. AI reading limit reached: 50 documents a day.*type the details in/)).toBeInTheDocument();
+    expect(screen.queryByText(/the AI is reading it/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/invoices/lim1');
+  });
+
   test('wrong type and too-large files are refused before upload, with a clear reason', async () => {
     backend.on('GET /invoices', listHandler([]));
     await renderSignedIn(backend, '/invoices');

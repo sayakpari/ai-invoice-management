@@ -107,11 +107,14 @@ const invoice = {
   update: z.object({
     data: invoiceDataInput.optional(),
     notes: z.string().max(2000).nullable().optional(),
+    acknowledgeValidation: z.boolean().default(false),
+    acknowledgeUnavailable: z.boolean().default(false),
     version: z.number().int().min(0).optional(),
   }).strict(),
   verify: z.object({
     acknowledgeDuplicate: z.boolean().default(false),
     acknowledgeValidation: z.boolean().default(false),
+    acknowledgeUnavailable: z.boolean().default(false),
     version: z.number().int().min(0).optional(),
   }).strict(),
   reject: z.object({ reason: z.string().trim().max(500).optional() }).strict(),

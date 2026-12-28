@@ -7,15 +7,19 @@ rule-based planner is used whenever no LLM is configured or the LLM output is un
 """
 import difflib
 import json
+import logging
 import re
 from datetime import date
 
 from pydantic import ValidationError
 
+from app.core.config import get_settings
 from app.core.errors import ProviderError
 from app.rag.time_ranges import parse_amount_bounds, parse_range
 from app.schemas.api import PlanRequest, PlanResponse, QueryPlan
 from app.services.llm import get_llm
+
+log = logging.getLogger(__name__)
 
 _SUFFIX = re.compile(r"\b(m/s|pvt|private|ltd|limited|llp|co|company|and|the|enterprises?)\b|[^a-z0-9 ]")
 
@@ -135,7 +139,8 @@ def llm_plan(req: PlanRequest, llm) -> QueryPlan:
     vendors = json.dumps(req.vendors[:200], ensure_ascii=False)
     history = "\n".join(f"{t.role}: {t.content[:300]}" for t in req.history[-6:])
     prompt = (f"Conversation so far:\n{history}\n\n" if history else "") + f"Question: {req.question}"
-    res = llm.generate_json(contents=[prompt], schema=QueryPlan, system=PLANNER_SYSTEM.format(today=req.today, vendors=vendors))
+    res = llm.generate_json(contents=[prompt], schema=QueryPlan, system=PLANNER_SYSTEM.format(today=req.today, vendors=vendors),
+                            timeout_seconds=get_settings().chat_llm_timeout_seconds)
     return res.parsed
 
 
@@ -150,6 +155,7 @@ def plan(req: PlanRequest) -> PlanResponse:
             if p.vendor_name and req.vendors:
                 p.vendor_name = match_vendor(p.vendor_name, req.vendors) or p.vendor_name
             return PlanResponse(plan=p, planner="llm")
-        except (ProviderError, ValidationError, ValueError):
-            pass  # fall through to deterministic rules
+        except (ProviderError, ValidationError, ValueError) as e:
+            # Fall through to deterministic rules. Log only the kind of failure, never the question.
+            log.warning("Assistant planning fell back to rules: %s", e if isinstance(e, ProviderError) else type(e).__name__)
     return PlanResponse(plan=rule_plan(req.question, today, req.vendors), planner="rules")

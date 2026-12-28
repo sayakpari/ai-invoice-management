@@ -45,6 +45,14 @@ def test_does_not_send_sampling_settings_google_has_retired():
         assert call["config"].temperature is None and call["config"].top_p is None and call["config"].top_k is None
 
 
+def test_assistant_calls_give_up_before_the_backend_does():
+    llm, calls = make_llm()
+    llm.generate_json(contents=["x"], schema=Answer, system="s")
+    llm.generate_json(contents=["x"], schema=Answer, system="s", timeout_seconds=25)
+    llm.generate_text(contents=["x"], system="s")
+    assert [c["config"].http_options.timeout for c in calls] == [90000, 25000, 25000]
+
+
 def test_default_model_is_not_a_retired_one():
     assert Settings(_env_file=None).gemini_model == "gemini-3.5-flash-lite"
 

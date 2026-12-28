@@ -94,7 +94,9 @@ paths:
           application/json:
             schema: { type: object, additionalProperties: false, required: [email], properties: { email: { type: string, format: email } } }
       responses:
-        '200': { description: Accepted, content: { application/json: { schema: { type: object, properties: { sent: { type: boolean, const: true } } } } } }
+        '200':
+          description: The same answer whether or not the account exists. `sent` is false when the server has no email set up.
+          content: { application/json: { schema: { type: object, required: [sent], properties: { sent: { type: boolean }, reason: { type: string, enum: [EMAIL_NOT_CONFIGURED] } } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /auth/reset-password:
@@ -363,6 +365,8 @@ paths:
         The file type is checked by its content (magic bytes), not only the extension/MIME.
         Processing (AI extraction → GST validation → duplicate check) runs in the background;
         poll `GET /invoices/{id}` until `status` is `review_required` or `failed`.
+        When an AI reading limit is reached the file is still stored, with `status: failed` and the reason in
+        `processingError`; the data can be entered with `PUT /invoices/{id}`.
       requestBody:
         required: true
         content:
@@ -428,6 +432,9 @@ paths:
         `extraction.raw` is never changed; `correctedFields` lists the fields that now differ from it.
         Editing a failed invoice moves it to `review_required` (manual entry).
         Send `version` (from the detail response) to get a 409 if someone else edited meanwhile.
+        On a verified invoice, an edit that causes new GST errors, or that cannot be checked, answers 409
+        `VALIDATION_WARNING` / `VALIDATION_UNAVAILABLE` and saves nothing until the matching acknowledge flag is sent; the
+        confirmation is written to the activity log.
       requestBody:
         required: true
         content:
@@ -438,6 +445,8 @@ paths:
               properties:
                 data: { $ref: '#/components/schemas/InvoiceDataInput' }
                 notes: { type: [string, 'null'], maxLength: 2000 }
+                acknowledgeValidation: { type: boolean, default: false }
+                acknowledgeUnavailable: { type: boolean, default: false }
                 version: { type: integer, minimum: 0 }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/InvoiceDetail' } } } }
@@ -479,7 +488,9 @@ paths:
       description: |
         Permission: invoice:verify (owner, accountant). Only `review_required` invoices.
         Requires vendor.name, invoiceNumber, invoiceDate and a positive grandTotal (`MISSING_REQUIRED_FIELDS`).
-        Returns 409 `DUPLICATE_WARNING` / `VALIDATION_WARNING` unless the matching acknowledge flag is true.
+        If the GST check has not run (status `unavailable`), it is run now; this can take up to `AI_WAKE_TIMEOUT_MS` (90 s).
+        Returns 409 `DUPLICATE_WARNING` / `VALIDATION_WARNING` / `VALIDATION_UNAVAILABLE` unless the matching acknowledge
+        flag (`acknowledgeDuplicate` / `acknowledgeValidation` / `acknowledgeUnavailable`) is true.
         Verified invoices count in payments, analytics and the assistant, and are indexed for search.
       requestBody:
         content:
@@ -490,12 +501,13 @@ paths:
               properties:
                 acknowledgeDuplicate: { type: boolean, default: false }
                 acknowledgeValidation: { type: boolean, default: false }
+                acknowledgeUnavailable: { type: boolean, default: false }
                 version: { type: integer, minimum: 0 }
       responses:
         '200': { description: Verified, content: { application/json: { schema: { $ref: '#/components/schemas/InvoiceDetail' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: 'DUPLICATE_WARNING (details = candidates), VALIDATION_WARNING (details = error issues) or CONFLICT (stale version)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: 'DUPLICATE_WARNING (details = candidates), VALIDATION_WARNING (details = error issues), VALIDATION_UNAVAILABLE (the GST check could not run) or CONFLICT (stale version)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /invoices/{id}/reject:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
@@ -524,6 +536,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'CONFLICT: the invoice is still being processed by a live job', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: 'AI_LIMIT_REACHED: an AI reading limit was reached; the invoice is unchanged', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   # ------------------------------------------------------------------ vendors
   /vendors:
@@ -1182,6 +1195,7 @@ components:
     InvoiceSummary:
       type: object
       properties:
+        processingError: { type: [string, 'null'], description: 'Why reading failed or was not started (only when status is failed)' }
         id: { $ref: '#/components/schemas/ObjectId' }
         status: { $ref: '#/components/schemas/InvoiceStatus' }
         invoiceNumber: { type: [string, 'null'] }

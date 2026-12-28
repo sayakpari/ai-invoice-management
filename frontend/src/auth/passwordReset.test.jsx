@@ -33,6 +33,17 @@ describe('forgot password', () => {
     expect(backend.calls('POST /auth/forgot-password')[0].body).toEqual({ email: 'asha@example.com' });
   });
 
+  test('says so when the server cannot send email, without hinting whether the account exists', async () => {
+    backend.on('POST /auth/forgot-password', () => ({ status: 200, data: { sent: false, reason: 'EMAIL_NOT_CONFIGURED' } }));
+    const { user } = renderApp('/forgot-password');
+    await user.type(await screen.findByLabelText('Email', { selector: 'input' }), 'asha@example.com');
+    await user.click(screen.getByRole('button', { name: 'Send reset link' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/Email is not set up on this server/);
+    expect(alert).not.toHaveTextContent(/asha@example.com|account/);
+    expect(screen.queryByText(/on its way/)).not.toBeInTheDocument();
+  });
+
   test('a network failure is shown as an error', async () => {
     backend.on('POST /auth/forgot-password', () => 'NETWORK_ERROR');
     const { user } = renderApp('/forgot-password');

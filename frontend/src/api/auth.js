@@ -32,7 +32,10 @@ export async function logout() {
   return data;
 }
 
-/** POST /api/auth/forgot-password {email} → 200 {sent: true} (same answer whether or not the account exists). */
+/**
+ * POST /api/auth/forgot-password {email} → 200 {sent: true}, or {sent: false, reason: 'EMAIL_NOT_CONFIGURED'} when the
+ * server cannot send email. The answer is the same whether or not the account exists.
+ */
 export async function forgotPassword({ email }) {
   const { data } = await api.post('/auth/forgot-password', { email }, { skipAuth: true });
   return data;

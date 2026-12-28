@@ -85,7 +85,9 @@ export default function ReviewWarnings({ detail }) {
     );
   }
   const infoLines = [...notes.map((i) => i.message), ...(ex.warnings || [])];
-  if (detail.validation?.status === 'unavailable') infoLines.unshift('GST validation could not run (AI service unavailable). Check the totals yourself.');
+  if (detail.validation?.status === 'unavailable') infoLines.unshift(detail.status === 'review_required'
+    ? 'The GST check has not run yet (the AI service did not answer). It runs again when you verify.'
+    : 'The GST check could not run (the AI service did not answer). Check the totals yourself.');
   if (infoLines.length) {
     boxes.push(
       <Box key="info" tone="info" icon={Info} title="Notes">

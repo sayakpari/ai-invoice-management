@@ -1,7 +1,7 @@
 # Security
 
-Scope: the backend API and the AI service as built on 2026-12-10. The frontend does not exist yet, so
-browser-side controls (token storage, CSP for the app, XSS handling) are listed as open items.
+Scope: the backend API, the AI service and the frontend as built on 2026-12-28. Nothing is deployed, so hosting
+controls are not verified. For token storage in the browser see [AUTHENTICATION.md](AUTHENTICATION.md).
 
 ## 1. Assets and threats
 | Asset | Main threats |
@@ -20,7 +20,7 @@ browser-side controls (token storage, CSP for the app, XSS handling) are listed 
 | Tokens | JWT HS256, `JWT_EXPIRES_IN` (default 1 day), algorithm pinned on verify | ✅ forged / wrong-secret tokens rejected |
 | Revocation | `tokenVersion` in the token must equal the DB value; bumped on logout, password change/reset, deactivation | ✅ |
 | User reloaded per request | Role and `businessId` come from the database, never from token claims or the request | ✅ |
-| No account enumeration | Same error for unknown email and wrong password; dummy bcrypt compare equalises timing; forgot-password always answers `{sent:true}` | ✅ (response equality) |
+| No account enumeration | Same error for unknown email and wrong password; dummy bcrypt compare equalises timing; forgot-password gives every address the same answer (including "email is not set up") and does not wait for the mail server | ✅ (response equality, with email off, on and failing) |
 | Reset / invite tokens | 32 random bytes, stored as SHA-256, compared in constant time; single use; 1 h (reset) / 72 h (invite) | ✅ single use |
 | Brute force | Auth routes rate-limited to 30 / 15 min per IP | ⚠️ limiter configured; skipped in tests unless `TEST_RATE_LIMIT` is set |
 | Production secret checks | Startup fails without `MONGODB_URI`, `JWT_SECRET` (≥ 32 chars) and `AI_SERVICE_KEY` | Manual review |
@@ -88,12 +88,12 @@ last-owner protection, admin separation.
 | Invented invoice values | Missing → null; rule parser never derives totals; confidence lowered by checksum/arithmetic checks | ✅ |
 | Over-trust of GST results | Responses carry a disclaimer: GSTINs are not verified against the GST portal | ✅ |
 
-None of the LLM-path tests used the real Gemini API (see `TESTING.md`).
+The automated tests never call Gemini. It was checked by hand on 2026-12-28 (see `../STATUS.md`).
 
 ## 8. HTTP hardening
 `helmet` defaults (Swagger UI at `/api/docs` has CSP relaxed for its own assets), `x-powered-by` disabled,
 CORS restricted to `CORS_ORIGINS` (requests without an `Origin` header, e.g. curl, are allowed — auth still applies),
-global and per-route rate limits, `TRUST_PROXY` for correct client IPs behind Render's proxy.
+global and per-route rate limits, daily AI reading limits per business and for the whole app (`aiLimitService.js`), `TRUST_PROXY` for correct client IPs behind Render's proxy.
 
 ## 9. Secrets management
 - Real `.env` files are git-ignored; only `.env.example` templates with empty values are committed.
@@ -110,8 +110,8 @@ global and per-route rate limits, `TRUST_PROXY` for correct client IPs behind Re
 | No MFA, no per-account lockout (only IP rate limiting) | Not implemented |
 | No malware scanning of uploads | Not implemented; files are never executed or served from a public origin |
 | `/api/docs` and `/api/openapi.json` are public | Contain the API description only, no data; can be disabled in production if preferred |
-| Dependency vulnerability audit (`npm audit`, `pip-audit`) | Not yet run |
-| Real-provider security behaviour (Cloudinary private assets, Atlas network access, SMTP TLS) | Untested until accounts exist |
+| Dependency vulnerability audit | 2026-12-28: `npm audit` 0 issues in backend and frontend (nodemon's `minimatch` is forced to a fixed version in `backend/package.json`). AI service: `pillow` 13.0.0 has CVE-2026-137940 and **no fixed release exists yet**; the flaw is in `ImageMath`, which this app does not use. Update to 13.1.0 when it is published |
+| Real-provider security behaviour (Cloudinary private assets, Atlas network access, SMTP TLS) | Atlas is in use; Cloudinary and SMTP are untested until accounts exist |
 | In-process jobs | Interrupted processing is recovered after `PROCESSING_STALE_MS` (fixed; see `ARCHITECTURE.md` §3.5); recovery is a system job that writes notifications only to each invoice's own business |
 | Dev default `JWT_SECRET` | Used only when `NODE_ENV` is not production; production refuses to start without a strong secret |
 

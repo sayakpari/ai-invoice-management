@@ -164,6 +164,49 @@ describe('review screen', () => {
     expect(backend.calls('POST /invoices/r4/verify').at(-1).body).toMatchObject({ acknowledgeValidation: true });
   });
 
+  test('a GST check that cannot run must be confirmed, and the page waits long enough for it', async () => {
+    let timeout;
+    const { user } = await open(invoiceDetail({ id: 'r7', validation: { status: 'unavailable', issues: [] } }));
+    expect(screen.getByText(/It runs again when you verify/)).toBeInTheDocument();
+    backend.on('POST /invoices/:id/verify', async ({ body, config }) => {
+      timeout = config.timeout;
+      await new Promise((r) => { setTimeout(r, 50); });
+      if (!body.acknowledgeUnavailable) return { status: 409, data: { error: { code: 'VALIDATION_UNAVAILABLE', message: 'The GST check could not run because the AI service did not answer.' } } };
+      inv = { ...inv, status: 'verified', paymentStatus: 'unpaid', version: inv.version + 1 };
+      return { status: 200, data: structuredClone(inv) };
+    });
+    await user.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(screen.getByText(/can take up to 90 seconds/)).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Verify without a GST check?' });
+    expect(timeout).toBeGreaterThan(90000 + 15000);
+    expect(inv.status).toBe('review_required');
+    await user.click(within(dialog).getByRole('button', { name: 'Verify anyway' }));
+    expect(await screen.findByText(/Invoice verified/)).toBeInTheDocument();
+    expect(backend.calls('POST /invoices/r7/verify').at(-1).body).toMatchObject({ acknowledgeUnavailable: true });
+  });
+
+  test('an edit that causes GST errors on a verified invoice is saved only after confirming', async () => {
+    const { user } = await open(invoiceDetail({ id: 'r8', status: 'verified', paymentStatus: 'unpaid', verifiedAt: '2026-12-24T05:00:00.000Z' }));
+    backend.on('PUT /invoices/:id', ({ body }) => {
+      if (!body.acknowledgeValidation) return { status: 409, data: { error: { code: 'VALIDATION_WARNING', message: 'These changes cause GST errors on a verified invoice.', details: [{ code: 'TOTAL_MISMATCH', severity: 'error', message: 'Grand total differs by ₹700.00' }] } } };
+      inv = { ...inv, data: { ...inv.data, ...body.data }, version: inv.version + 1 };
+      return { status: 200, data: structuredClone(inv) };
+    });
+    await user.clear(field('Grand total'));
+    await user.type(field('Grand total'), '12500');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Save with GST errors?' });
+    expect(within(dialog).getByText('Grand total differs by ₹700.00')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Go back and check' }));
+    expect(field('Grand total')).toHaveValue('12500'); // the edit is still there, unsaved
+    expect(inv.data.grandTotal).toBe(1180000);
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save anyway' }));
+    expect(await screen.findByText(/Changes saved/)).toBeInTheDocument();
+    expect(inv.data.grandTotal).toBe(1250000);
+  });
+
   test('"Save and verify" saves the edits first, then verifies', async () => {
     const { user } = await open();
     await user.clear(field('Invoice number'));

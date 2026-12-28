@@ -28,8 +28,8 @@ class FakeLLM:
         self.calls: list[dict] = []
         self.embed_fn = lambda texts: [[1.0, 0.0, 0.0] for _ in texts]
 
-    def generate_json(self, *, contents, schema, system, model=None, temperature=0.0):
-        self.calls.append({"kind": "json", "contents": contents, "schema": schema, "system": system})
+    def generate_json(self, *, contents, schema, system, model=None, timeout_seconds=None):
+        self.calls.append({"kind": "json", "contents": contents, "schema": schema, "system": system, "timeout_seconds": timeout_seconds})
         item = self.json_payloads.pop(0)
         if isinstance(item, Exception):
             raise item
@@ -39,7 +39,7 @@ class FakeLLM:
             raise ProviderError("Model output did not match the expected schema") from e
         return LLMResult(parsed, {"inputTokens": 1000, "outputTokens": 200, "latencyMs": 5}, "fake-model")
 
-    def generate_text(self, *, contents, system, model=None, temperature=0.2):
+    def generate_text(self, *, contents, system, model=None):
         self.calls.append({"kind": "text", "contents": contents, "system": system})
         item = self.texts.pop(0)
         if isinstance(item, Exception):

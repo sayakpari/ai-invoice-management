@@ -31,7 +31,9 @@ export default function UploadPanel({ onUploaded }) {
       patch(item.id, { state: 'uploading', progress: 0 });
       try {
         const summary = await uploadInvoice(item.file, { onProgress: (p) => patch(item.id, { progress: p }) });
-        patch(item.id, { state: 'done', progress: 100, invoice: summary });
+        // Stored, but not read: an AI reading limit was reached. The details can still be typed in.
+        const unread = summary.status === 'failed' ? summary.processingError || 'The AI could not read it.' : null;
+        patch(item.id, { state: 'done', progress: 100, invoice: summary, unread });
         onUploaded?.(summary);
       } catch (err) {
         patch(item.id, { state: 'error', error: toApiError(err).message });
@@ -96,7 +98,8 @@ export default function UploadPanel({ onUploaded }) {
                     {' · '}
                     {it.state === 'waiting' && 'Waiting…'}
                     {it.state === 'uploading' && `Uploading ${it.progress}%`}
-                    {it.state === 'done' && 'Uploaded — the AI is reading it'}
+                    {it.state === 'done' && !it.unread && 'Uploaded — the AI is reading it'}
+                    {it.unread && <span className="font-medium text-amber-700" role="alert">Saved, but not read by the AI. {it.unread} Or open it and type the details in.</span>}
                     {it.state === 'error' && <span className="font-medium text-red-700" role="alert">{it.error}</span>}
                   </p>
                 </div>

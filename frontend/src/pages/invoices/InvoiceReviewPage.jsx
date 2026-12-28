@@ -23,6 +23,13 @@ import { formatINR, formatDate, formatDateTime, formatPercent } from '../../util
 
 const POLL_MS = 3000;
 
+/** Backend warnings the user may accept, and the flag that says so. */
+const WARNINGS = {
+  DUPLICATE_WARNING: { kind: 'duplicate', flag: 'acknowledgeDuplicate' },
+  VALIDATION_WARNING: { kind: 'validation', flag: 'acknowledgeValidation' },
+  VALIDATION_UNAVAILABLE: { kind: 'unavailable', flag: 'acknowledgeUnavailable' },
+};
+
 /** Turn backend validation details ("body.data.vendor.gstin") into form paths ("vendor.gstin"). */
 function serverFieldErrors(apiError) {
   const out = {};
@@ -38,8 +45,10 @@ function serverFieldErrors(apiError) {
  * Review one invoice: the document on the left (on top on phones), the extracted fields on the right.
  *
  *   GET  /api/invoices/:id          load (polls while the AI is still reading it)
- *   PUT  /api/invoices/:id          Save   {data, version} — 409 when someone else saved first
- *   POST /api/invoices/:id/verify   Verify — 409 DUPLICATE_WARNING / VALIDATION_WARNING must be confirmed
+ *   PUT  /api/invoices/:id          Save   {data, version} — 409 when someone else saved first, or when an edit
+ *                                   to a VERIFIED invoice causes GST errors (must be confirmed)
+ *   POST /api/invoices/:id/verify   Verify — 409 DUPLICATE_WARNING / VALIDATION_WARNING /
+ *                                   VALIDATION_UNAVAILABLE must be confirmed
  *   POST /api/invoices/:id/reject   Reject {reason?}
  *   POST /api/invoices/:id/reprocess, DELETE /api/invoices/:id
  *
@@ -57,7 +66,7 @@ export default function InvoiceReviewPage() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [banner, setBanner] = useState(null); // { type, message }
   const [busy, setBusy] = useState(null); // 'save' | 'verify' | 'reject' | 'reprocess' | 'delete'
-  const [dialog, setDialog] = useState(null); // { kind: 'duplicate'|'validation'|'reject'|'delete'|'reprocess', details }
+  const [dialog, setDialog] = useState(null); // { kind: 'duplicate'|'validation'|'unavailable'|'reject'|'delete', … }
   const [rejectReason, setRejectReason] = useState('');
   const skipBlockRef = useRef(false);
 
@@ -135,7 +144,8 @@ export default function InvoiceReviewPage() {
   };
 
   // ---- actions
-  async function save({ quietSuccess = false } = {}) {
+  async function save({ quietSuccess = false, ack = {} } = {}) {
+    setDialog(null);
     const { data, errors } = fromForm(form);
     if (!data) {
       setFieldErrors(errors);
@@ -146,12 +156,16 @@ export default function InvoiceReviewPage() {
     setBusy('save');
     setBanner(null);
     try {
-      const updated = await updateInvoice(id, { data, version: detail.version });
+      const updated = await updateInvoice(id, { data, version: detail.version, ...ack });
       setDetail(updated);
       if (!quietSuccess) setBanner({ type: 'success', message: 'Changes saved. GST and duplicate checks were run again.' });
       return updated;
     } catch (err) {
       const apiError = toApiError(err);
+      if (WARNINGS[apiError.code]) {
+        setDialog({ action: 'save', kind: WARNINGS[apiError.code].kind, flag: WARNINGS[apiError.code].flag, message: apiError.message, details: apiError.details || [], ack });
+        return null;
+      }
       setFieldErrors(serverFieldErrors(apiError));
       setBanner({ type: 'error', message: apiError.status === 409 ? `${apiError.message} Your edits are still here — copy anything you need, then reload.` : apiError.message });
       return null;
@@ -175,11 +189,11 @@ export default function InvoiceReviewPage() {
       setBanner({ type: 'success', message: 'Invoice verified. It now counts in your dashboard, GST totals and payments.' });
     } catch (err) {
       const apiError = toApiError(err);
-      if (apiError.code === 'DUPLICATE_WARNING' || apiError.code === 'VALIDATION_WARNING') {
-        // The backend may have refreshed its duplicate check; reload to get the latest version number.
+      if (WARNINGS[apiError.code]) {
+        // The backend may have refreshed its duplicate and GST checks; reload to get the latest version number.
         const fresh = await getInvoice(id).catch(() => null);
         if (fresh) setDetail(fresh);
-        setDialog({ kind: apiError.code === 'DUPLICATE_WARNING' ? 'duplicate' : 'validation', message: apiError.message, details: apiError.details || [], ack });
+        setDialog({ action: 'verify', kind: WARNINGS[apiError.code].kind, flag: WARNINGS[apiError.code].flag, message: apiError.message, details: apiError.details || [], ack });
       } else {
         setFieldErrors(serverFieldErrors(apiError));
         setBanner({ type: 'error', message: apiError.message });
@@ -379,6 +393,9 @@ export default function InvoiceReviewPage() {
                 )}
               </Card>
 
+              {(busy === 'verify' || (busy === 'save' && detail.status === 'verified')) && (
+                <p role="status" className="text-sm text-slate-600">Checking GST. If the AI service was asleep, this can take up to 90 seconds.</p>
+              )}
               {editable && (
                 <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:mx-0 sm:flex-row sm:items-center sm:justify-end sm:rounded-xl sm:border">
                   {dirty && <p className="text-sm font-medium text-amber-700 sm:mr-auto" role="status">You have unsaved changes</p>}
@@ -415,17 +432,22 @@ export default function InvoiceReviewPage() {
 
       {/* ---- dialogs */}
       <Modal
-        open={dialog?.kind === 'duplicate' || dialog?.kind === 'validation'}
-        title={dialog?.kind === 'duplicate' ? 'Verify a possible duplicate?' : 'Verify with GST errors?'}
+        open={Boolean(dialog?.flag)}
+        title={dialog?.kind === 'duplicate' ? 'Verify a possible duplicate?'
+          : `${dialog?.action === 'save' ? 'Save' : 'Verify'} ${dialog?.kind === 'unavailable' ? 'without a GST check' : 'with GST errors'}?`}
         onClose={() => setDialog(null)}
         footer={(
           <>
             <Button variant="secondary" onClick={() => setDialog(null)}>Go back and check</Button>
             <Button
               variant="danger"
-              onClick={() => verify({ ...dialog.ack, ...(dialog.kind === 'duplicate' ? { acknowledgeDuplicate: true } : { acknowledgeValidation: true }) })}
+              onClick={() => {
+                const ack = { ...dialog.ack, [dialog.flag]: true };
+                if (dialog.action === 'save') save({ ack });
+                else verify(ack);
+              }}
             >
-              Verify anyway
+              {dialog?.action === 'save' ? 'Save anyway' : 'Verify anyway'}
             </Button>
           </>
         )}
@@ -439,7 +461,7 @@ export default function InvoiceReviewPage() {
         {dialog?.kind === 'validation' && (
           <ul className="list-disc space-y-1 pl-5">{dialog.details.map((i, n) => <li key={n}>{i.message}</li>)}</ul>
         )}
-        <p className="text-slate-600">Verified invoices count in totals, GST figures and payments.</p>
+        <p className="text-slate-600">Verified invoices count in totals, GST figures and payments.{dialog?.action === 'save' ? ' Your confirmation is recorded in the activity log.' : ''}</p>
       </Modal>
 
       <Modal

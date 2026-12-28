@@ -24,7 +24,8 @@ class Settings(BaseSettings):
     gemini_chat_model: str | None = None  # defaults to gemini_model
     gemini_embedding_model: str = "gemini-embedding-001"
     embedding_dimensions: int = 768
-    llm_timeout_seconds: float = 90.0
+    llm_timeout_seconds: float = 90.0  # reading a document
+    chat_llm_timeout_seconds: float = 25.0  # each assistant step; then the rule-based fallback answers
     # Optional USD prices per 1M tokens, used only to REPORT cost per invoice. Left unset => cost not reported.
     gemini_input_price_per_m: float | None = None
     gemini_output_price_per_m: float | None = None

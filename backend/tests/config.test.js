@@ -3,10 +3,38 @@
 require('./setupEnv');
 const { describe, test } = require('node:test');
 const { expect } = require('expect');
+const fs = require('fs');
+const path = require('path');
+const YAML = require('yaml');
 const { loadEnv } = require('../src/config/env');
 
 const REAL_JWT = 'a3f9c27e1b8d4f6a9c0e2b7d5f1a8c3e6b9d2f4a7c1e8b5d';
 const REAL_KEY = '9d2f4a7c1e8b5d3a';
+
+describe('AI reading limits', () => {
+  const limits = (raw) => {
+    const { env, errors } = loadEnv({ NODE_ENV: 'test', ...raw });
+    return errors.length ? errors.join() : [env.AI_READS_PER_USER_PER_MINUTE, env.AI_READS_PER_BUSINESS_PER_DAY, env.AI_READS_PER_DAY_TOTAL];
+  };
+  test('come from environment variables; blank means the default and 0 means off', () => {
+    expect(limits({})).toEqual([10, 50, 200]);
+    expect(limits({ AI_READS_PER_USER_PER_MINUTE: '3', AI_READS_PER_BUSINESS_PER_DAY: '', AI_READS_PER_DAY_TOTAL: '0' })).toEqual([3, 50, 0]);
+    expect(limits({ AI_READS_PER_DAY_TOTAL: '-1' })).toMatch(/AI_READS_PER_DAY_TOTAL/);
+    expect(limits({ AI_READS_PER_DAY_TOTAL: 'many' })).toMatch(/AI_READS_PER_DAY_TOTAL/);
+  });
+});
+
+describe('render.yaml', () => {
+  const file = path.resolve(__dirname, '../../render.yaml');
+  const vars = Object.fromEntries(YAML.parse(fs.readFileSync(file, 'utf8')).services.find((s) => s.name === 'invoice-api').envVars.map((v) => [v.key, v.value]));
+  test('does not use an SMTP port that Render blocks on the free plan', () => {
+    expect(vars.SMTP_PORT).toBeDefined(); // the app's own default, 587, is blocked
+    expect(['25', '465', '587']).not.toContain(String(vars.SMTP_PORT));
+  });
+  test('sets every AI reading limit', () => {
+    for (const k of ['AI_READS_PER_USER_PER_MINUTE', 'AI_READS_PER_BUSINESS_PER_DAY', 'AI_READS_PER_DAY_TOTAL']) expect(Number(vars[k])).toBeGreaterThan(0);
+  });
+});
 
 describe('secrets are required unless NODE_ENV is explicitly development or test', () => {
   test('NODE_ENV missing and no JWT secret → refuses to start', () => {

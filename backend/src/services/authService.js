@@ -82,24 +82,30 @@ async function me(userId) {
   return { user: user.toSafeJSON(), business: business ? { id: business._id.toString(), name: business.name, gstin: business.gstin || null } : null };
 }
 
-/** Always responds the same way whether or not the email exists (no account enumeration). */
+/**
+ * Always responds the same way whether or not the email exists (no account enumeration). When email is not
+ * set up it says so, again for every address. The send is not awaited: waiting, or a mail error, only
+ * happens for real accounts and would give them away.
+ */
 async function forgotPassword({ email }) {
+  const reply = env.emailConfigured ? { sent: true } : { sent: false, reason: 'EMAIL_NOT_CONFIGURED' };
+  if (!env.emailConfigured && env.isProd) return reply;
   const user = await User.findOne({ email, isActive: true });
-  if (!user) return { sent: true };
+  if (!user) return reply;
   const token = crypto.randomBytes(32).toString('hex');
   user.passwordReset = { tokenHash: sha256(token), expiresAt: new Date(Date.now() + RESET_TTL_MS) };
   await user.save();
   const link = `${env.FRONTEND_URL}/reset-password?token=${token}&email=${encodeURIComponent(email)}`;
-  const result = await emailService.send({
+  emailService.send({
     to: email,
     subject: 'Reset your AI Invoice Intelligence password',
     text: `A password reset was requested for your account. Use this link within 1 hour:\n\n${link}\n\nIf you did not request this, you can ignore this email.`,
-  });
-  if (!result.delivered && !env.isProd) {
+  }).catch((err) => logger.error('Password reset email could not be sent', { err: err.message }));
+  if (!env.emailConfigured) {
     // Development convenience only: surfaces the link in the server log when SMTP is not configured.
     logger.info('Password reset link (dev, SMTP not configured)', { email, link });
   }
-  return { sent: true };
+  return reply;
 }
 
 async function resetPassword({ email, token, password }) {

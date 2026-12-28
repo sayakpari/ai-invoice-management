@@ -2,8 +2,8 @@
 
 The machine-readable specification is **[openapi.yaml](openapi.yaml)** (OpenAPI 3.1). When the backend runs it is
 served as Swagger UI at `http://localhost:5000/api/docs` and as JSON at `/api/openapi.json`.
-`npm run docs:check` (in `backend/`) fails if the spec and the real Express routes differ — on 2026-12-10 all
-**49 operations** matched.
+`npm run docs:check` (in `backend/`) fails if the spec and the real Express routes differ — on 2026-12-28 all 52
+operations matched.
 
 This page explains the conventions and workflows; field-level schemas are in the spec.
 
@@ -28,10 +28,10 @@ This page explains the conventions and workflows; field-level schemas are in the
 | 401 | `UNAUTHORIZED` (missing / invalid / expired / revoked token, disabled account) |
 | 403 | `FORBIDDEN` (role lacks permission, or business endpoint called by a platform admin) |
 | 404 | `NOT_FOUND` |
-| 409 | `CONFLICT` (stale `version`, unique value), `DUPLICATE_WARNING`, `VALIDATION_WARNING` |
+| 409 | `CONFLICT` (stale `version`, unique value), `DUPLICATE_WARNING`, `VALIDATION_WARNING`, `VALIDATION_UNAVAILABLE` |
 | 413 | `PAYLOAD_TOO_LARGE` (JSON body > 1 MB) |
 | 422 / 502 | Error returned by the AI service (its code is passed through) |
-| 429 | `RATE_LIMITED` |
+| 429 | `RATE_LIMITED`, `AI_LIMIT_REACHED` |
 | 500 | `INTERNAL_ERROR` (no stack trace in production) |
 | 503 | `AI_SERVICE_UNAVAILABLE`; `/health` returns 503 when the database is disconnected |
 
@@ -41,6 +41,16 @@ This page explains the conventions and workflows; field-level schemas are in the
 | All `/api` routes | 500 per 15 min (`RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`) |
 | `/auth/register`, `/auth/login`, `/auth/forgot-password`, `/auth/reset-password` | 30 per 15 min (`AUTH_RATE_LIMIT_MAX`) |
 | `/ai/chat` | 20 per minute |
+
+### AI reading limits (upload + reprocess)
+| Scope | Default | Variable |
+|---|---|---|
+| One user | 10 a minute | `AI_READS_PER_USER_PER_MINUTE` |
+| One business | 50 a day | `AI_READS_PER_BUSINESS_PER_DAY` |
+| Whole app | 200 a day | `AI_READS_PER_DAY_TOTAL` |
+
+Over a limit, an upload is still stored (201, `status: failed`, reason in `processingError`) and can be entered by hand;
+a reprocess answers 429 `AI_LIMIT_REACHED`. Days follow Indian time; 0 turns AI reading off.
 
 ## Endpoints and permissions
 Permission names come from `backend/src/middleware/permissions.js` (full matrix in `SECURITY.md`).
@@ -107,9 +117,14 @@ PUT /api/invoices/{id}  {"data":{"grandTotal":1180000,"vendor":{"name":"Sharma T
 
 POST /api/invoices/{id}/verify  {"version":1}
 → 200 detail with status "verified"
-→ 409 DUPLICATE_WARNING / VALIDATION_WARNING → resend with "acknowledgeDuplicate": true / "acknowledgeValidation": true
+→ 409 DUPLICATE_WARNING / VALIDATION_WARNING / VALIDATION_UNAVAILABLE
+      → resend with "acknowledgeDuplicate" / "acknowledgeValidation" / "acknowledgeUnavailable": true
 → 400 MISSING_REQUIRED_FIELDS (vendor.name, invoiceNumber, invoiceDate, grandTotal > 0)
 ```
+A GST check that could not run earlier runs again during verify, waiting up to 90 s for a sleeping AI service.
+`PUT` on a **verified** invoice answers the same two GST warnings when the edit causes new GST errors or cannot be
+checked; nothing is saved until it is confirmed, and the confirmation is written to the activity log.
+
 If extraction **failed** (e.g. a scanned invoice with neither Gemini nor Tesseract available), the user can
 `POST /reprocess` later or enter the data with `PUT` — the invoice then moves to `review_required` with method `manual`.
 

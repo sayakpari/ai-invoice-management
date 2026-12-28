@@ -7,7 +7,28 @@
 const env = require('../config/env');
 const AppError = require('../utils/AppError');
 
-async function call(path, { method = 'POST', json, form, timeoutMs = env.AI_SERVICE_TIMEOUT_MS } = {}) {
+const RETRY_MS = env.isTest ? 20 : 3000;
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/**
+ * waitForWake: free hosting puts the AI service to sleep; its proxy then holds the request, or answers
+ * 502/503/504 or an HTML page, for about a minute. Such calls wait up to AI_WAKE_TIMEOUT_MS and try again.
+ * Only for calls that are safe to repeat. A refused connection (nothing running) still fails at once.
+ */
+async function call(path, options = {}) {
+  if (!options.waitForWake) return callOnce(path, options);
+  const deadline = Date.now() + env.AI_WAKE_TIMEOUT_MS;
+  for (;;) {
+    try {
+      return await callOnce(path, { ...options, timeoutMs: Math.max(1, deadline - Date.now()) });
+    } catch (err) {
+      if (!err.asleep || Date.now() + RETRY_MS >= deadline) throw err;
+      await sleep(RETRY_MS);
+    }
+  }
+}
+
+async function callOnce(path, { method = 'POST', json, form, timeoutMs = env.AI_SERVICE_TIMEOUT_MS } = {}) {
   const headers = { 'X-Internal-Key': env.AI_SERVICE_KEY || '' };
   let body;
   if (json !== undefined) {
@@ -31,6 +52,10 @@ async function call(path, { method = 'POST', json, form, timeoutMs = env.AI_SERV
   } catch {
     payload = null;
   }
+  // Our service always answers JSON; anything else here is the hosting proxy speaking for a sleeping service.
+  if (payload === null && (res.ok || [502, 503, 504].includes(res.status))) {
+    throw Object.assign(new AppError(503, 'AI_SERVICE_UNAVAILABLE', 'AI service is not ready yet'), { asleep: true });
+  }
   if (!res.ok) {
     const detail = payload?.detail;
     const message = (typeof detail === 'string' && detail) || detail?.message || `AI service error (${res.status})`;
@@ -52,8 +77,8 @@ module.exports = {
   },
 
   /** Run the rule-based GST validation engine on invoice data (amounts in paise). */
-  validate(invoice, context) {
-    return call('/v1/validate', { json: { invoice, context }, timeoutMs: 15000 });
+  validate(invoice, context, { waitForWake = false } = {}) {
+    return call('/v1/validate', { json: { invoice, context }, timeoutMs: 15000, waitForWake });
   },
 
   /** Embed texts. Returns { model, dimensions, vectors } or throws if no provider configured. */
@@ -63,7 +88,7 @@ module.exports = {
 
   /** Turn a natural-language question into a whitelisted, structured query plan. */
   plan(question, context) {
-    return call('/v1/chat/plan', { json: { question, ...context }, timeoutMs: 30000 });
+    return call('/v1/chat/plan', { json: { question, ...context }, waitForWake: true });
   },
 
   /** Phrase an answer from DB-computed facts + retrieved snippets (with numeric grounding check). */

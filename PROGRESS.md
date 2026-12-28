@@ -1,5 +1,8 @@
 # Progress — branch `feature/complete-app`
 
+> **This is the build history up to 24 December 2026.** Counts and "Not run" notes below were true on their date. For the
+> current state see [STATUS.md](STATUS.md).
+
 Updated after every phase. "Verified" means a test or a command proved it; anything else is marked.
 
 ## Done
@@ -117,10 +120,9 @@ Updated after every phase. "Verified" means a test or a command proved it; anyth
   `docs/TESTING.md`.
 - Gemini evaluation: Not run (no key).
 
-## Pending (needs the owner)
-- Gemini key → run `uv run python -m evaluation.run_eval --engine gemini`.
-- MongoDB Atlas, Cloudinary, optional SMTP → then deploy with `render.yaml` + Vercel (Not verified until done).
-- Push the branch so GitHub Actions runs (Not verified until then).
+## Pending
+The Gemini key, MongoDB Atlas and GitHub Actions are done (28 December). What is left is listed in
+[STATUS.md](STATUS.md).
 
 ## Known limitations
 - Frontend ships as one 526 KB file (161 KB gzipped).

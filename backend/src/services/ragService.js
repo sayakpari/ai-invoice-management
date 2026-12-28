@@ -9,6 +9,8 @@
  *   VECTOR_SEARCH_MODE=atlas : MongoDB Atlas $vectorSearch with a businessId pre-filter
  *   VECTOR_SEARCH_MODE=local : cosine similarity computed in-process over this business's chunks
  *   no embedding provider    : MongoDB $text keyword search (clearly reported as "keyword" mode)
+ * Chunks saved without an embedding (e.g. verified before a Gemini key was set) are invisible to vector search, so
+ * keyword search always covers those too.
  *
  * Every path filters by businessId BEFORE ranking, so another business's chunks can never be returned.
  */
@@ -119,6 +121,12 @@ async function search(businessId, query, k = 6) {
     logger.warn('Query embedding unavailable; falling back to keyword search', { err: err.message });
   }
 
+  const keyword = (extra, limit) => InvoiceChunk.find({ businessId: bid, $text: { $search: query }, ...extra }, { score: { $meta: 'textScore' } })
+    .select('invoiceId text kind')
+    .sort({ score: { $meta: 'textScore' } })
+    .limit(limit)
+    .lean();
+
   let results;
   let mode;
   if (queryVector && env.VECTOR_SEARCH_MODE === 'atlas') {
@@ -149,11 +157,18 @@ async function search(businessId, query, k = 6) {
       .slice(0, k);
   } else {
     mode = 'keyword';
-    results = await InvoiceChunk.find({ businessId: bid, $text: { $search: query } }, { score: { $meta: 'textScore' } })
-      .select('invoiceId text kind')
-      .sort({ score: { $meta: 'textScore' } })
-      .limit(k)
-      .lean();
+    results = await keyword({}, k);
+  }
+  if (mode !== 'keyword') {
+    const unembedded = await keyword({ 'embedding.0': { $exists: false } }, k);
+    if (!results.length) {
+      mode = 'keyword';
+      results = unembedded;
+    } else if (unembedded.length) {
+      // The scores are not comparable. Exact word matches go first, but leave at least half for vector results.
+      const first = unembedded.slice(0, Math.max(Math.floor(k / 2), k - results.length));
+      results = [...first, ...results].slice(0, k);
+    }
   }
 
   // Attach invoice metadata (again scoped by businessId) for source references.

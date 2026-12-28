@@ -60,12 +60,24 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
+      # Limits on AI document reading. Keep the total below your Gemini plan's daily limit (shown in AI Studio).
+      - key: AI_READS_PER_USER_PER_MINUTE
+        value: "10"
+      - key: AI_READS_PER_BUSINESS_PER_DAY
+        value: "50"
+      - key: AI_READS_PER_DAY_TOTAL
+        value: "200"
       - key: VECTOR_SEARCH_MODE
         value: local
       - key: ENABLE_SCHEDULER
         value: "true"
+      # Email is optional. Render's FREE plan blocks outgoing ports 25, 465 and 587, so ordinary SMTP settings do not
+      # work there. Port 2525 is not on Render's blocked list and some providers (e.g. Brevo) accept it: NOT VERIFIED.
+      # On a paid plan use 587. Left blank: no email, the forgot-password page says so, invite links are shown on screen.
+      - key: SMTP_PORT
+        value: "2525"
       - key: SMTP_HOST
-        sync: false # optional: without SMTP, reset/invite links are shown or logged instead of emailed
+        sync: false
       - key: SMTP_USER
         sync: false
       - key: SMTP_PASS

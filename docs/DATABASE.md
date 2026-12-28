@@ -1,7 +1,7 @@
 # Database
 
 MongoDB with Mongoose 9. Schemas live in `backend/src/models/`; indexes are created at server start with
-`syncIndexes()` (`src/server.js`). Ten collections.
+`syncIndexes()` (`src/server.js`). Eleven collections.
 
 ## Conventions
 | Topic | Rule |
@@ -104,6 +104,10 @@ Atlas Vector Search index (create in the Atlas UI on `invoicechunks`, name = `AT
 ### activitylogs (`ActivityLog.js`)
 Append-only audit trail: `businessId`, `userId`, `action` (e.g. `invoice.verified`), `entityType`, `entityId`, `summary`, `meta`, `ip`.
 Never stores secrets or document contents. Indexes: `{businessId, createdAt:-1}`, `{action, createdAt:-1}`.
+
+### AiUsage (`aiusages`)
+Counters for the AI reading limits: `_id` (`user:<id>:<minute>`, `business:<id>:<day>`, `app:<day>`), `count`, `expiresAt`
+(TTL index: MongoDB deletes old counters by itself). No invoice data.
 
 ## Data lifecycle
 | Event | Effect |

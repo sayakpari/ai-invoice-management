@@ -118,6 +118,23 @@ describe('RAG indexing (unit)', () => {
     expect(res.results.every((r) => r.invoiceNumber !== 'B-SECRET')).toBe(true);
   });
 
+  test('invoices verified before embeddings were available are still found', async () => {
+    // beforeEach verified them without embeddings; now a provider is configured.
+    h.aiClient.embed.mockImplementation(async (texts) => ({ model: 'fake', dimensions: 3, vectors: texts.map(() => [1, 0, 0.1]) }));
+    const none = await ragService.search(O.business.id, 'copper wire');
+    expect(none.mode).toBe('keyword');
+    expect(new Set(none.results.map((r) => r.invoiceNumber))).toEqual(new Set(['GE-77']));
+
+    // Mixed: only the steel invoice has embeddings. The copper one must not disappear.
+    const steel = await h.models.Invoice.findOne({ businessId: O.business.id, 'data.invoiceNumber': 'ST/2026/001' });
+    await ragService.indexInvoice(steel._id);
+    const mixed = await ragService.search(O.business.id, 'copper wire');
+    expect(mixed.mode).toBe('local');
+    expect(mixed.results[0].invoiceNumber).toBe('GE-77');
+    expect(mixed.results.length).toBeLessThanOrEqual(6);
+    expect(mixed.results.some((r) => r.invoiceNumber === 'B-SECRET')).toBe(false);
+  });
+
   test('executePlan never reads the businessId from the plan', async () => {
     const { facts } = await chatService.executePlan(O.business.id, { intent: 'spend_summary', businessId: B.business.id });
     expect(facts.rows.map((r) => r.invoiceNumber).sort()).toEqual(['GE-77', 'ST/2026/001']);

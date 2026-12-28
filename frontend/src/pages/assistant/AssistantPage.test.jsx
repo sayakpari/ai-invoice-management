@@ -56,6 +56,15 @@ describe('AI assistant', () => {
     expect(backend.calls('POST /ai/chat')[1].body).toEqual({ message: 'And overdue?', conversationId: 'c1' });
   });
 
+  test('waits longer than the backend can take when the AI service has to wake up', async () => {
+    let timeout;
+    backend.on('POST /ai/chat', ({ config, body }) => { timeout = config.timeout; return { status: 200, data: answer(body.message) }; });
+    const { user } = await renderSignedIn(backend, '/assistant');
+    await user.click(screen.getByRole('button', { name: 'Which invoices are overdue?' }));
+    await screen.findByText('You owe ₹11,800.00 across 1 unpaid invoice.');
+    expect(timeout).toBeGreaterThan(90000 + 30000 + 45000); // wake + search + wording (backend aiClient.js)
+  });
+
   test('suggestion buttons ask straight away', async () => {
     const { user } = await renderSignedIn(backend, '/assistant');
     await user.click(screen.getByRole('button', { name: 'Which invoices are overdue?' }));

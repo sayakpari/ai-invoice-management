@@ -5,6 +5,12 @@
  */
 import { api } from './client';
 
+/**
+ * Saving and verifying may wait for a sleeping AI service to wake (backend AI_WAKE_TIMEOUT_MS, 90 s) before the
+ * GST check can run, so these requests must outlast that wait.
+ */
+export const GST_CHECK_TIMEOUT_MS = 150000;
+
 export const MAX_UPLOAD_MB = 10; // backend MAX_UPLOAD_MB default; the backend still enforces its own limit
 export const ACCEPTED_TYPES = { 'application/pdf': 'PDF', 'image/jpeg': 'JPG', 'image/png': 'PNG' };
 export const ACCEPT_ATTR = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png';
@@ -44,15 +50,18 @@ export async function uploadInvoice(file, { onProgress, signal } = {}) {
   return data;
 }
 
-/** PUT /api/invoices/:id {data?, notes?, version} → InvoiceDetail. 409 CONFLICT when someone else saved first. */
+/**
+ * PUT /api/invoices/:id {data?, notes?, version} → InvoiceDetail. 409 CONFLICT when someone else saved first;
+ * for a verified invoice also 409 VALIDATION_WARNING / VALIDATION_UNAVAILABLE, which need acknowledging.
+ */
 export async function updateInvoice(id, body) {
-  const { data } = await api.put(`/invoices/${id}`, body);
+  const { data } = await api.put(`/invoices/${id}`, body, { timeout: GST_CHECK_TIMEOUT_MS });
   return data;
 }
 
-/** POST /api/invoices/:id/verify → InvoiceDetail. 409 DUPLICATE_WARNING / VALIDATION_WARNING need acknowledging. */
+/** POST /api/invoices/:id/verify → InvoiceDetail. 409 DUPLICATE_WARNING / VALIDATION_WARNING / VALIDATION_UNAVAILABLE need acknowledging. */
 export async function verifyInvoice(id, body) {
-  const { data } = await api.post(`/invoices/${id}/verify`, body);
+  const { data } = await api.post(`/invoices/${id}/verify`, body, { timeout: GST_CHECK_TIMEOUT_MS });
   return data;
 }
 

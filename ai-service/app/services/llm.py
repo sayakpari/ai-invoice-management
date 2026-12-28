@@ -39,7 +39,7 @@ class GeminiLLM:
             usage["estimatedCostUsd"] = round(inp / 1e6 * s.gemini_input_price_per_m + out / 1e6 * s.gemini_output_price_per_m, 6)
         return usage
 
-    def generate_json(self, *, contents: list, schema: type[T], system: str, model: str | None = None) -> LLMResult:
+    def generate_json(self, *, contents: list, schema: type[T], system: str, model: str | None = None, timeout_seconds: float | None = None) -> LLMResult:
         from google.genai import errors, types
 
         model = model or self.settings.gemini_model
@@ -52,7 +52,7 @@ class GeminiLLM:
                     system_instruction=system,
                     response_mime_type="application/json",
                     response_json_schema=schema.model_json_schema(),
-                    http_options=types.HttpOptions(timeout=int(self.settings.llm_timeout_seconds * 1000)),
+                    http_options=types.HttpOptions(timeout=int((timeout_seconds or self.settings.llm_timeout_seconds) * 1000)),
                 ),
             )
         except errors.APIError as e:
@@ -74,7 +74,10 @@ class GeminiLLM:
         try:
             resp = self.client.models.generate_content(
                 model=model, contents=contents,
-                config=types.GenerateContentConfig(system_instruction=system, max_output_tokens=800),
+                config=types.GenerateContentConfig(
+                    system_instruction=system, max_output_tokens=800,
+                    http_options=types.HttpOptions(timeout=int(self.settings.chat_llm_timeout_seconds * 1000)),
+                ),
             )
         except errors.APIError as e:
             raise ProviderError(f"Gemini API error {getattr(e, 'code', '')}") from e
@@ -89,7 +92,10 @@ class GeminiLLM:
         try:
             resp = self.client.models.embed_content(
                 model=s.gemini_embedding_model, contents=texts,
-                config=types.EmbedContentConfig(task_type=task_type, output_dimensionality=s.embedding_dimensions),
+                config=types.EmbedContentConfig(
+                    task_type=task_type, output_dimensionality=s.embedding_dimensions,
+                    http_options=types.HttpOptions(timeout=int(s.chat_llm_timeout_seconds * 1000)),
+                ),
             )
         except errors.APIError as e:
             raise ProviderError(f"Embedding API error {getattr(e, 'code', '')}") from e

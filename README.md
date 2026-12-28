@@ -59,7 +59,8 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | MongoDB | 7+ | MongoDB Community Server locally (the demo data script only runs against a local database), or Atlas |
 | Tesseract (optional) | 5.x | Only for reading scanned invoices without Gemini |
 
-Tests do **not** need MongoDB: they download a temporary MongoDB binary the first time.
+Tests do **not** need MongoDB: they download a temporary MongoDB binary the first time. If Windows Smart App Control blocks
+it, the backend database tests cannot run on that computer; they run on GitHub. Do not turn the protection off.
 
 ### 1. Install
 ```powershell
@@ -95,6 +96,9 @@ Open http://localhost:5173. API docs: http://localhost:5000/api/docs.
 
 **Privacy:** on Gemini's free plan, Google may use what you send, including uploaded bills, to improve its products
 ([pricing page](https://ai.google.dev/gemini-api/docs/pricing)). Use made-up bills on the free plan; real ones need a paid plan.
+
+**AI reading limits:** 10 documents a minute per person, 50 a day per business and 200 a day for the whole app, set in
+`backend/.env`. Over a limit the file is still saved and can be typed in by hand.
 
 Without `GEMINI_API_KEY` the app still works: digital PDFs are read from their text layer, the assistant uses
 rule-based planning and template answers, and scanned invoices fail with a clear message (enter them by hand).
@@ -138,9 +142,9 @@ key; Gemini with one).
 
 ## Testing and lint
 ```powershell
-cd backend;    npm run lint; npm test; npm run docs:check   # 145 tests; OpenAPI vs routes
-cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 125 tests ("python -m pytest": pytest.exe may be blocked on Windows)
-cd frontend;   npm run lint; npm test; npm run build        # 148 tests (Vitest + Testing Library)
+cd backend;    npm run lint; npm test; npm run docs:check   # 172 tests; OpenAPI vs routes
+cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 130 tests ("python -m pytest": pytest.exe may be blocked on Windows)
+cd frontend;   npm run lint; npm test; npm run build        # 153 tests (Vitest + Testing Library)
 ```
 Real backend ↔ AI service check (both running with the same key): `cd backend; npm run test:integration`.
 Extraction accuracy: `cd ai-service; uv run python -m evaluation.run_eval --engine gemini` (needs a key) or
@@ -162,8 +166,11 @@ storage; the backend refuses to start with local file storage in production. Ste
 
 ## Limitations
 - **Not verified:** no deployment exists.
-- **Not verified against real services:** Gemini for the assistant and for search, Tesseract OCR, Atlas Vector Search,
-  Cloudinary and SMTP email. The code paths are tested with fakes only.
+- **Not verified against real services:** Tesseract OCR, Atlas Vector Search,
+  Cloudinary and SMTP email. The code paths are tested with fakes only. Gemini in the assistant was checked with three
+  questions on demo data.
+- **Email on Render's free plan:** the usual SMTP ports are blocked there. Without email nobody can reset a forgotten
+  password; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - **AI accuracy on real bills is unknown.** Gemini read all 246 printed values on 5 made-up bills correctly
   ([results](ai-service/evaluation/results/gemini-bills.md)), but those were computer-made pictures, not camera photos. The
   rule-based reader scored 85/85 fields on 5 clean digital samples, which says little about real scans or photos.

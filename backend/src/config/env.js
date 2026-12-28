@@ -15,6 +15,9 @@ const bool = (def) =>
     .optional()
     .transform((v) => (v === undefined || v === '' ? def : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())));
 
+/** Whole number, 0 or more. Blank (KEY=) means the default, never 0. */
+const limitOf = (def) => z.preprocess((v) => (typeof v === 'string' && !v.trim() ? undefined : v), z.coerce.number().int().min(0).default(def));
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(5000),
@@ -32,6 +35,12 @@ const schema = z.object({
   AI_SERVICE_URL: z.string().default('http://localhost:8000'),
   AI_SERVICE_KEY: z.string().optional(),
   AI_SERVICE_TIMEOUT_MS: z.coerce.number().int().positive().default(120000),
+  // How long verifying, editing a verified bill and the assistant wait for a sleeping AI service to wake up.
+  AI_WAKE_TIMEOUT_MS: z.coerce.number().int().positive().default(90000),
+  // Limits on AI document reading (upload + reprocess). 0 turns AI reading off.
+  AI_READS_PER_USER_PER_MINUTE: limitOf(10),
+  AI_READS_PER_BUSINESS_PER_DAY: limitOf(50),
+  AI_READS_PER_DAY_TOTAL: limitOf(200),
   // An invoice still "processing" after this long is treated as abandoned (e.g. the server restarted mid-job).
   PROCESSING_STALE_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
 

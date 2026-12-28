@@ -1,18 +1,18 @@
 # Architecture
 
-Describes the code as it exists on 2026-12-10. The frontend is planned, not built.
+Describes the code as it exists on 2026-12-28. All three parts are built; nothing is deployed.
 
 ## 1. System overview
 ```
                          ┌───────────────────────────── Node.js backend (backend/) ─────────────────────────────┐
  Browser (React,  ─JWT─► │ helmet · CORS allowlist · JSON 1 MB · input sanitising · rate limits                  │
- planned)                │ routes → validate (zod) → authenticate → requireBusiness → requirePermission          │
+ Vite)                   │ routes → validate (zod) → authenticate → requireBusiness → requirePermission          │
                          │ controllers (thin) → services (business logic) → Mongoose models                      │
                          │ jobs: reminders (cron 09:00 IST), email retry (every 30 min), document retention       │
                          └───────┬───────────────────────┬──────────────────────────────┬───────────────────────┘
                                  │                       │                              │ HTTP + X-Internal-Key
                         MongoDB (Atlas in prod)   Storage: local disk |          Python AI service (ai-service/)
-                        10 collections            Cloudinary private assets      FastAPI, stateless, no DB access
+                        11 collections            Cloudinary private assets      FastAPI, stateless, no DB access
                                                                                  /v1/extract /v1/validate /v1/embed
                                                                                  /v1/chat/plan /v1/chat/answer
                                                                                         │ (optional)
@@ -25,7 +25,7 @@ Describes the code as it exists on 2026-12-10. The frontend is planned, not buil
 | Owns | Users, businesses, permissions, all data, files, jobs | Nothing persistent |
 | Good at | I/O-heavy REST API, MongoDB, auth | PDF/image processing, OCR, Pydantic schemas for LLM output, Decimal arithmetic |
 | Sees business ids | Yes — derives them from the session | **Never** — receives only the document or the already-scoped facts |
-| Failure impact | Core app down | Uploads fail with a retry option; chat returns 503; GST validation shows "unavailable" |
+| Failure impact | Core app down | Uploads fail with a retry option; chat returns 503; the GST check shows "unavailable" and runs again when the invoice is verified |
 
 Keeping the AI service stateless is a security decision: even a successful prompt injection in the AI service
 cannot query another business's data, because it holds no credentials and no data.
@@ -35,7 +35,7 @@ cannot query another business's data, because it holds no credentials and no dat
 |---|---|---|
 | Config | `src/config/env.js` | One zod-validated config object; fails fast in production if `MONGODB_URI`, `JWT_SECRET` (≥32 chars) or `AI_SERVICE_KEY` is missing |
 | Middleware | `src/middleware/` | `security.js` (strip `$`/`.` keys, rate limiters), `auth.js` (JWT + DB reload of the user), `permissions.js` (RBAC matrix), `validate.js` (zod → `req.valid`), `upload.js` (multer in memory + magic-byte sniffing), `errorHandler.js` (uniform error JSON) |
-| Routes | `src/routes/index.js` | The only place routes are declared — 49 operations (see `docs/openapi.yaml`) |
+| Routes | `src/routes/index.js` | The only place routes are declared — 52 operations (see `docs/openapi.yaml`) |
 | Controllers | `src/controllers/` | Translate HTTP ↔ service calls; never touch raw input |
 | Services | `src/services/` | Business logic; every query includes `businessId` from the session |
 | Models | `src/models/` | Mongoose schemas and indexes (see `DATABASE.md`) |
@@ -48,7 +48,8 @@ cannot query another business's data, because it holds no credentials and no dat
 ```
 POST /api/invoices/upload (multipart "file")
   1. multer (memory, ≤ MAX_UPLOAD_MB) → extension/MIME allowlist → magic-byte sniff must match
-  2. storage.save → { provider, key }   (file never stored in MongoDB)
+  2. aiLimitService.reserve → over a limit: store the file as `failed` with the reason, no AI call (manual entry)
+     storage.save → { provider, key }   (file never stored in MongoDB)
   3. Invoice{status: uploaded, document:{sha256,...}} → 201 response immediately
   4. background: atomic claim → status: processing
         → aiClient.extract (multipart to /v1/extract)
@@ -136,15 +137,15 @@ enabled reminder emails **and** the user opted in; failures retry with exponenti
 ## 4a. Frontend structure (React + Vite, `frontend/`)
 | Folder | Contents |
 |---|---|
-| `src/api/` | `client.js`: the Axios instance (`/api` base URL) and `toApiError`, which turns any failure into `{status, code, message, details}`; one module per backend area (`system.js` → `GET /health`) |
-| `src/config/navigation.js` | Single list of sections (path, label, icon, planned endpoints) used by the sidebar, mobile menu, top-bar title and router |
+| `src/api/` | `client.js`: the Axios instance (`/api` base URL) and `toApiError`, which turns any failure into `{status, code, message, details}`; one module per backend area; `serverWake.js` shows "The server is waking up" and retries safe requests |
+| `src/config/navigation.js` | Single list of sections (path, label, icon) used by the sidebar, mobile menu, top-bar title and router |
 | `src/layouts/AppLayout.jsx` | Sidebar + top bar + `<Outlet/>` (where the current page renders); owns the mobile-menu state |
 | `src/components/layout/` | `Sidebar`, `MobileNav` (drawer, only rendered when open), `NavList` (shared links), `Topbar`, `BackendStatus`, `Brand` |
 | `src/components/ui/` | Design-system pieces: `Button` (+ `buttonClasses` for links), `PageHeader`, `EmptyState` |
 | `src/auth/` | `tokenStorage` (memory + sessionStorage), `AuthProvider` + `useAuth`, `RequireAuth` / `PublicOnlyRoute`, safe redirects, form rules — see [AUTHENTICATION.md](AUTHENTICATION.md) |
 | `src/hooks/` | `useBackendStatus` (polls `/health` every 60 s, cancels stale requests) |
-| `src/pages/` | `PlannedPage` (honest "not built yet" screen listing the real endpoints), `NotFoundPage`, `RouteErrorPage`, `auth/LoginPage`, `auth/RegisterPage` |
-| `src/routes.jsx`, `src/App.jsx`, `src/main.jsx` | Route table (public `/login` `/register`; everything else behind `RequireAuth`), `AuthProvider` around the router, browser entry point |
+| `src/pages/` | `auth/` (sign in, register, forgot and reset password), `dashboard/`, `invoices/` (list, review), `vendors/`, `payments/`, `assistant/`, `notifications/`, `settings/`, `NotFoundPage`, `RouteErrorPage` |
+| `src/routes.jsx`, `src/App.jsx`, `src/main.jsx` | Route table (public: the four `auth/` pages; everything else behind `RequireAuth`), `AuthProvider` around the router, browser entry point |
 
 Development: Vite on :5173 proxies `/api` and `/health` to the backend on :5000, so the browser sees one origin (no CORS).
 Production: `VITE_API_BASE_URL` = backend origin. `VITE_*` values are public — no secrets.

@@ -13,7 +13,7 @@
 | AI service | Render — Python web service | Root `ai-service/` |
 | Database | MongoDB Atlas | Also hosts the vector search index |
 | Documents | Cloudinary (private authenticated assets) | Render instance disks are ephemeral — `local` storage would lose files |
-| Email | Any SMTP provider (Brevo, Resend, SendGrid, …) | Optional |
+| Email | Any SMTP provider (Brevo, Resend, SendGrid, …) | Optional. **Render's free plan blocks the usual SMTP ports**: see section 3a |
 | LLM | Google Gemini API | Optional; may be billed |
 
 ## Quick path: Render Blueprint + Vercel
@@ -72,7 +72,10 @@ TRUST_PROXY=true
 STORAGE_DRIVER=cloudinary
 CLOUDINARY_CLOUD_NAME=...   CLOUDINARY_API_KEY=...   CLOUDINARY_API_SECRET=...
 VECTOR_SEARCH_MODE=local     # switch to atlas after creating the index
-SMTP_HOST=... SMTP_PORT=587 SMTP_USER=... SMTP_PASS=... EMAIL_FROM="AI Invoice Intelligence <no-reply@your-domain>"
+AI_READS_PER_USER_PER_MINUTE=10   AI_READS_PER_BUSINESS_PER_DAY=50   AI_READS_PER_DAY_TOTAL=200   # see section 3b
+AI_WAKE_TIMEOUT_MS=90000     # how long to wait for a sleeping AI service
+# Optional email, see section 3a. Free plan: 2525 (not verified). Paid plan: 587.
+SMTP_HOST=... SMTP_PORT=2525 SMTP_USER=... SMTP_PASS=... EMAIL_FROM="AI Invoice Intelligence <no-reply@your-domain>"
 ENABLE_SCHEDULER=true
 ```
 `docs/openapi.yaml` must be present in the deployed tree for `/api/docs` (the Render root directory `backend`
@@ -83,6 +86,28 @@ Create the platform admin once from a Render shell: `ADMIN_EMAIL=... ADMIN_PASSW
 **Scheduling caveat:** jobs run inside the API process. If the instance sleeps when idle, the daily reminder job
 can be missed. Options: an always-on instance, or an external scheduler that wakes the service and calls
 `POST /api/admin/jobs/run` with an admin token (store that token as a secret in the scheduler).
+
+### 3a. Email on Render
+Render blocks outgoing port 25 on every plan, and **465 and 587 on free web services**
+([Render: blocked ports](https://render.com/docs/outbound-connections)). Ordinary SMTP settings therefore time out on the
+free plan. Choices:
+
+| Choice | Notes |
+|---|---|
+| No email (leave `SMTP_HOST` blank) | The app works. The forgot-password page says that email is not set up, and team invite links are shown on screen to copy. **Nobody can reset a forgotten password**, so keep a second owner account |
+| Port 2525 on the free plan | `render.yaml` sets this. 2525 is not on Render's blocked list and some providers accept it ([Brevo](https://developers.brevo.com/docs/smtp-integration)). **Not verified**, and Render itself recommends a provider's web API instead, which this app does not support yet |
+| A paid Render plan | Use `SMTP_PORT=587` |
+
+### 3b. AI reading limits
+Every upload and every "Try reading again" counts as one read. When a limit is reached the file is still saved, and the
+user can type the details in. Counters are kept in MongoDB; days follow Indian time; 0 turns AI reading off. Set
+`AI_READS_PER_DAY_TOTAL` below your Gemini plan's daily limit, which Google shows per project in AI Studio. Assistant
+questions are **not** counted here; they have their own limit of 20 a minute per IP address.
+
+### 3c. Sleeping AI service
+A free service sleeps after 15 minutes without requests and takes about a minute to wake. Verifying a bill, editing a
+verified bill and asking the assistant wait up to `AI_WAKE_TIMEOUT_MS` for it. An upload is not repeated automatically,
+because each read may cost money: if it fails, use "Try reading again".
 
 ## 4. Frontend on Vercel
 Root directory `frontend`, build `npm run build`, output `dist` (already in `frontend/vercel.json`), environment
@@ -95,7 +120,8 @@ Add the Vercel URL to `CORS_ORIGINS` and `FRONTEND_URL` on the backend.
 - [ ] `POST /v1/validate` on the AI service **without** the key → 401
 - [ ] Register, upload the synthetic `backend/tests/fixtures/sample-invoice.pdf`, verify, pay, ask the assistant
 - [ ] Document download works and the Cloudinary asset is not publicly reachable by URL
-- [ ] Password reset email arrives (if SMTP configured)
+- [ ] Password reset email arrives (if SMTP configured); otherwise the page says email is not set up
+- [ ] Leave the AI service idle for 20 minutes, then verify a bill: it waits, then the GST check runs
 - [ ] `/admin/health` shows the AI service reachable and the expected integrations
 - [ ] Repeat the integration check (`npm run test:integration`) pointing `AI_SERVICE_URL` at the deployed AI service
 - [ ] No secrets in build logs

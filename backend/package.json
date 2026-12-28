@@ -51,5 +51,10 @@
   "private": true,
   "engines": {
     "node": ">=20"
+  },
+  "overrides": {
+    "nodemon": {
+      "minimatch": "^11.0.28"
+    }
   }
 }

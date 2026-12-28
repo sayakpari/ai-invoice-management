@@ -125,6 +125,40 @@ def test_ungrounded_llm_answers_are_replaced_by_the_template(fake_llm, bad):
     assert res.answer == A.template_answer(areq())
 
 
+def test_the_period_asked_about_may_be_restated_in_words(fake_llm):
+    """Found with real Gemini: a correct answer was rejected because "2026" was not among the figures."""
+    facts = {**FACTS, "filters": {"from": "2026-10-01"}}
+    for text in ("Since 1 October 2026 you owe ₹11,800.00.", "Since 01/10/2026 you owe ₹11,800.00."):
+        fake_llm.texts.append(text)
+        assert A.answer(areq(facts=facts)).mode == "llm", text
+    fake_llm.texts.append("In 2025 you owed ₹11,800.00.")
+    assert A.answer(areq(question="And in 2025?")).mode == "llm"
+    # Another year, or an amount the user only suggested, is still refused.
+    for q, text in (("How much?", "Since 2024 you owe ₹11,800.00."), ("Do I owe 50000 in 2026?", "Yes, you owe ₹50,000."), ("Do I owe 50000 in 2026?", "Yes, 50000.")):
+        fake_llm.texts.append(text)
+        assert A.answer(areq(question=q, facts=facts)).mode == "template", text
+
+
+def test_markdown_is_removed_because_the_app_shows_plain_text(fake_llm):
+    fake_llm.texts.append("## Result\nYou owe ₹11,800.00:\n* **ST/2026/001** is overdue")
+    assert A.answer(areq()).answer == "Result\nYou owe ₹11,800.00:\n• ST/2026/001 is overdue"
+
+
+def test_planning_uses_the_short_assistant_timeout(fake_llm):
+    fake_llm.json_payloads.append({"intent": "help"})
+    plan(_req())
+    assert fake_llm.calls[0]["timeout_seconds"] == 25
+
+
+def test_fallbacks_are_logged_without_figures_or_the_question(fake_llm, caplog):
+    fake_llm.json_payloads.append(ProviderError("Gemini API error 429"))
+    assert plan(_req()).planner == "rules"
+    fake_llm.texts.append("You owe ₹12,345.00.")
+    assert A.answer(areq()).mode == "template"
+    assert "Gemini API error 429" in caplog.text and "1 figure(s) were not in the facts" in caplog.text
+    assert "12,345" not in caplog.text and "Sharma" not in caplog.text
+
+
 def test_empty_facts_say_so_instead_of_guessing(fake_llm):
     facts = {"intent": "outstanding", "title": "No vendor", "summary": [], "rows": [], "columns": [], "notes": ['No vendor named "Kapoor Mills" was found in your verified invoices.'], "empty": True}
     res = A.answer(areq(facts=facts))

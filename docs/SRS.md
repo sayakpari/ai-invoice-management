@@ -1,6 +1,6 @@
 # Software Requirements Specification
 
-AI Invoice Intelligence & Management Platform — version as of 2026-12-10.
+AI Invoice Intelligence & Management Platform — version as of 2026-12-28.
 
 ## 1. Purpose and scope
 A web application for Indian small and medium businesses to digitise supplier invoices, check them for GST
@@ -30,7 +30,7 @@ accounting ledgers, bank integrations.
 | ID | Requirement | Status |
 |---|---|---|
 | FR-1.1 | Register a business with its owner (name, email, password, business name, optional GSTIN with checksum validation) | ✅ |
-| FR-1.2 | Log in / log out everywhere; change password; reset forgotten password by email link | ✅ (email delivery 🟡) |
+| FR-1.2 | Log in / log out everywhere; change password; reset forgotten password by email link; say so when email is not set up | ✅ (email delivery 🟡) |
 | FR-1.3 | Owners invite team members as owner or accountant; change role, deactivate, remove; keep at least one owner | ✅ (invite email 🟡; link returned when SMTP is absent) |
 | FR-1.4 | Role-based permissions per the matrix in `SECURITY.md` | ✅ |
 | FR-1.5 | A user can never see or change another business's data | ✅ |
@@ -44,6 +44,7 @@ accounting ledgers, bank integrations.
 | FR-2.2 | Store originals privately; serve only to authorised users of the same business | ✅ local storage · 🟡 Cloudinary |
 | FR-2.3 | Process in the background and show status (`uploaded` → `processing` → `review_required` / `failed`) | ✅ |
 | FR-2.4 | Retry failed processing; enter data manually after failure | ✅ |
+| FR-2.4b | Limit AI reading per user per minute, per business per day and for the whole app per day; over a limit, keep the file and allow manual entry | ✅ |
 | FR-2.4a | Recover invoices whose processing was interrupted by a server restart, without disturbing live jobs | ✅ |
 | FR-2.5 | Search, filter (status, payment status, vendor, dates, amounts) and sort invoices with pagination | ✅ |
 | FR-2.6 | Optional retention period after which stored originals are deleted but data kept | ✅ |
@@ -51,7 +52,7 @@ accounting ledgers, bank integrations.
 ### FR-3 AI extraction
 | ID | Requirement | Status |
 |---|---|---|
-| FR-3.1 | Extract vendor/customer details, invoice number, dates, terms, PO, place of supply, amounts, taxes and line items | ✅ via PDF text layer · 🟡 via Gemini vision |
+| FR-3.1 | Extract vendor/customer details, invoice number, dates, terms, PO, place of supply, amounts, taxes and line items | ✅ via PDF text layer · ✅ via Gemini vision on 5 made-up bills |
 | FR-3.2 | Validate model output against a schema; never invent missing values | ✅ |
 | FR-3.3 | Per-field confidence and a list of uncertain fields | ✅ |
 | FR-3.4 | Keep the original extraction separate from user corrections and record which fields were corrected | ✅ |
@@ -67,6 +68,8 @@ accounting ledgers, bank integrations.
 | FR-4.3 | Separate arithmetic errors from compliance indicators and data-quality issues; show expected/actual/difference | ✅ |
 | FR-4.4 | Never claim official GSTIN verification | ✅ (disclaimer) |
 | FR-4.5 | Re-validate after every correction | ✅ |
+| FR-4.6 | Never skip the GST check silently: run it again on verify, and ask for confirmation if it still cannot run | ✅ |
+| FR-4.7 | Ask for confirmation, and log it, when an edit causes GST errors on a verified invoice | ✅ |
 
 ### FR-5 Duplicate detection
 | ID | Requirement | Status |
@@ -87,7 +90,7 @@ accounting ledgers, bank integrations.
 ### FR-7 Assistant
 | ID | Requirement | Status |
 |---|---|---|
-| FR-7.1 | Answer questions about outstanding amounts, overdue and upcoming payments, spend, GST, vendors, payments and specific invoices | ✅ rule-based planner · 🟡 LLM planner |
+| FR-7.1 | Answer questions about outstanding amounts, overdue and upcoming payments, spend, GST, vendors, payments and specific invoices | ✅ rule-based planner · ✅ Gemini planner, checked with 3 questions |
 | FR-7.2 | All figures come from database aggregations, scoped to the user's business | ✅ |
 | FR-7.3 | Semantic search over invoice content | 🟡 Gemini embeddings + Atlas / local cosine · ✅ keyword fallback and local cosine with test vectors |
 | FR-7.4 | Show sources (invoice references) for answers | ✅ |
@@ -100,7 +103,7 @@ accounting ledgers, bank integrations.
 |---|---|---|
 | FR-8.1 | Cards: total invoiced, paid, outstanding, overdue, due this week, pending review, processing, failed | ✅ API |
 | FR-8.2 | Monthly series, GST breakdown (total and this month), top vendors, upcoming and overdue lists, recent activity | ✅ API |
-| FR-8.3 | Charts and dashboard UI | ⬜ frontend |
+| FR-8.3 | Charts and dashboard UI | ✅ |
 
 ### FR-9 Notifications and reminders
 | ID | Requirement | Status |
@@ -112,7 +115,8 @@ accounting ledgers, bank integrations.
 ### FR-10 User interface
 | ID | Requirement | Status |
 |---|---|---|
-| FR-10.1 | Responsive React app: auth, dashboard, invoice list/upload/review side-by-side, vendors, payments, assistant, notifications, settings, team, admin | ⬜ |
+| FR-10.1 | Responsive React app: auth, dashboard, invoice list/upload/review side-by-side, vendors, payments, assistant, notifications, settings, team | ✅ |
+| FR-10.2 | Screens for the platform admin (the API exists) | ⬜ |
 
 ## 5. Non-functional requirements
 | ID | Requirement | Status |
@@ -122,8 +126,8 @@ accounting ledgers, bank integrations.
 | NFR-3 | Secrets only from environment variables; none committed | ✅ (scanned) |
 | NFR-4 | Works without paid AI services (degraded but honest) | ✅ |
 | NFR-5 | API documented in OpenAPI and checked against the code | ✅ |
-| NFR-6 | Automated tests for backend, AI service and the contract between them | ✅ 100 + 96 + 19 integration checks |
-| NFR-7 | Extraction quality measured on 30–50 synthetic invoices | ⬜ (`AI_EVALUATION.md`) |
+| NFR-6 | Automated tests for backend, AI service and the contract between them | ✅ 172 backend, 130 AI service, 153 frontend; 19 integration checks |
+| NFR-7 | Extraction quality measured on 30–50 synthetic invoices | ⬜ 5 so far (`AI_EVALUATION.md`) |
 | NFR-8 | Deployed on Vercel (frontend), Render (backend, AI service) and MongoDB Atlas | ⬜ (`DEPLOYMENT.md`) |
 | NFR-9 | Upload response within a few seconds; extraction asynchronous | ✅ design · performance not measured |
 

@@ -259,7 +259,7 @@ async function executePlan(businessId, plan, today = todayIST()) {
       facts.columns = [{ key: 'invoiceNumber', label: 'Invoice', kind: 'text' }, { key: 'vendorName', label: 'Vendor', kind: 'text' }, { key: 'invoiceDate', label: 'Date', kind: 'date' }, { key: 'score', label: 'Relevance', kind: 'number' }];
       facts.rows = results.map((r) => ({ invoiceId: String(r.invoiceId), invoiceNumber: r.invoiceNumber, vendorName: r.vendorName, invoiceDate: toDateOnlyString(r.invoiceDate), score: r.score }));
       facts.snippets = results.map((r) => ({ invoiceId: String(r.invoiceId), invoiceNumber: r.invoiceNumber, vendorName: r.vendorName, text: r.text }));
-      if (mode === 'keyword') facts.notes.push('Semantic search is unavailable (no embedding provider configured); keyword search was used.');
+      if (mode === 'keyword') facts.notes.push('These results come from a keyword search: search by meaning was not available for these invoices.');
       break;
     }
     default:

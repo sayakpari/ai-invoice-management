@@ -15,6 +15,9 @@ function getTransport() {
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
       secure: env.SMTP_SECURE,
+      // A blocked port (e.g. Render's free plan) must fail in seconds, not minutes.
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
       auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
     });
   }

@@ -21,6 +21,7 @@ const notifications = require('./notificationService');
 const vendorService = require('./vendorService');
 const duplicateService = require('./duplicateService');
 const ragService = require('./ragService');
+const aiLimits = require('./aiLimitService');
 const logger = require('../utils/logger');
 const { fromWire, toWire, diffFields } = require('../utils/invoiceData');
 const { todayIST, parseDateOnly } = require('../utils/dates');
@@ -63,6 +64,7 @@ function serializeSummary(inv) {
     validationStatus: inv.validation?.status || 'pending',
     duplicateStatus: inv.duplicate?.status || 'none',
     confidence: inv.extraction?.confidence ?? null,
+    processingError: inv.status === 'failed' ? inv.extraction?.error || null : null,
     document: inv.document ? { originalName: inv.document.originalName, mimeType: inv.document.mimeType, size: inv.document.size, available: Boolean(inv.document.key && !inv.document.purgedAt) } : null,
     createdAt: inv.createdAt,
     updatedAt: inv.updatedAt,
@@ -113,19 +115,23 @@ async function findScoped(businessId, id, projection) {
   return inv;
 }
 
-async function runValidation(inv) {
+async function runValidation(inv, { waitForWake = false } = {}) {
   const business = await Business.findById(inv.businessId).lean();
   try {
     const res = await aiClient.validate(toWire(inv.data), {
       businessGstin: business?.gstin || null,
       today: todayIST().toISOString().slice(0, 10),
-    });
+    }, { waitForWake });
     inv.validation = { status: res.status, issues: res.issues || [], checkedAt: new Date() };
   } catch (err) {
     logger.warn('GST validation unavailable', { invoiceId: String(inv._id), err: err.message });
     inv.validation = { status: 'unavailable', issues: [], checkedAt: new Date() };
   }
 }
+
+const gstErrors = (inv) => (inv.validation?.issues || []).filter((i) => i.severity === 'error');
+const issueKey = (i) => `${i.code}|${i.field}|${i.message}`;
+const gstUnavailable = () => new AppError(409, 'VALIDATION_UNAVAILABLE', 'The GST check could not run because the AI service did not answer. Try again in a minute, or confirm to continue without a GST check.');
 
 function background(fn, label) {
   const p = Promise.resolve().then(fn).catch((err) => logger.error(`${label} failed`, { err: err.message }));
@@ -135,6 +141,8 @@ function background(fn, label) {
 // ------------------------------------------------------------------ upload & processing
 
 async function upload(user, file, ctx) {
+  // Over a limit the file is still stored: the user can type the details in, or have it read later.
+  const limitMessage = await aiLimits.reserve(user);
   const sha256 = storage.sha256(file.buffer);
   const stored = await storage.save(file.buffer, { businessId: user.businessId.toString(), mimeType: file.detectedMime });
   let invoice;
@@ -142,7 +150,8 @@ async function upload(user, file, ctx) {
     invoice = await Invoice.create({
       businessId: user.businessId,
       uploadedBy: user.id,
-      status: 'uploaded',
+      status: limitMessage ? 'failed' : 'uploaded',
+      ...(limitMessage ? { extraction: { error: limitMessage } } : {}),
       document: { provider: stored.provider, key: stored.key, originalName: file.safeName, mimeType: file.detectedMime, size: file.size, sha256 },
     });
   } catch (err) {
@@ -155,7 +164,7 @@ async function upload(user, file, ctx) {
     throw err;
   }
   await activity.log(ctx, 'invoice.uploaded', { entityType: 'Invoice', entityId: invoice._id, summary: `Uploaded ${file.safeName}` });
-  await background(() => processInvoice(invoice._id), 'Invoice processing');
+  if (!limitMessage) await background(() => processInvoice(invoice._id), 'Invoice processing');
   const fresh = await Invoice.findById(invoice._id);
   return serializeSummary(fresh);
 }
@@ -322,6 +331,8 @@ async function reprocess(user, id, ctx) {
     throw AppError.badRequest(`An invoice in status "${inv.status}" cannot be reprocessed`);
   }
   if (!inv.document?.key || inv.document.purgedAt) throw AppError.badRequest('The original document is no longer stored');
+  const limitMessage = await aiLimits.reserve(user);
+  if (limitMessage) throw new AppError(429, 'AI_LIMIT_REACHED', `${limitMessage} You can still type the details in by hand.`);
   await activity.log(ctx, 'invoice.reprocessed', { entityType: 'Invoice', entityId: inv._id });
   await background(() => processInvoice(inv._id), 'Invoice reprocessing');
   return serializeSummary(await Invoice.findById(inv._id));
@@ -407,13 +418,15 @@ async function update(user, id, input, ctx) {
     throw AppError.conflict('This invoice was modified by someone else. Reload and try again.');
   }
 
+  let accepted = null; // GST problems the user confirmed while changing a verified invoice
   if (input.data) {
     const newData = fromWire(mergeData(toWire(inv.data), input.data));
+    const mustCover = (paid) => {
+      if (newData.grandTotal < paid) throw AppError.badRequest(`Grand total cannot be less than the amount already paid (${formatINR(paid)})`);
+    };
     if (inv.status === 'verified') {
       if (newData.grandTotal == null || newData.grandTotal <= 0) throw AppError.badRequest('A verified invoice must keep a positive grand total');
-      if (newData.grandTotal < inv.amountPaid) {
-        throw AppError.badRequest(`Grand total cannot be less than the amount already paid (${formatINR(inv.amountPaid)})`);
-      }
+      mustCover(inv.amountPaid);
     }
     inv.data = newData;
     inv.correctedFields = inv.extraction?.raw ? diffFields(toWire(inv.extraction.raw), toWire(newData)) : ['manual_entry'];
@@ -421,11 +434,32 @@ async function update(user, id, input, ctx) {
       inv.status = 'review_required'; // user entered the data manually after a failed extraction
       if (!inv.extraction?.method) inv.set('extraction.method', 'manual');
     }
-    await runValidation(inv);
+    const wasVerified = inv.status === 'verified';
+    const before = new Set(gstErrors(inv).map(issueKey));
+    await runValidation(inv, { waitForWake: wasVerified && !input.acknowledgeUnavailable });
+    if (wasVerified) {
+      // A verified invoice already counts in totals, so nothing is saved until new GST problems are confirmed.
+      const unavailable = inv.validation.status === 'unavailable';
+      const errors = gstErrors(inv).filter((i) => !before.has(issueKey(i)));
+      if (unavailable && !input.acknowledgeUnavailable) throw gstUnavailable();
+      if (errors.length && !input.acknowledgeValidation) {
+        throw new AppError(409, 'VALIDATION_WARNING', 'These changes cause GST errors on a verified invoice. Correct them or confirm to save anyway.', errors);
+      }
+      if (unavailable) accepted = { summary: 'saved without a GST check', meta: { acknowledgedUnavailable: true } };
+      else if (errors.length) {
+        accepted = {
+          summary: `saved with ${errors.length} GST error${errors.length > 1 ? 's' : ''} confirmed (${errors.map((i) => i.code).join(', ')})`,
+          meta: { acknowledgedValidation: true, gstErrors: errors.slice(0, 20).map((i) => ({ code: i.code, message: i.message })) },
+        };
+      }
+    }
     const dup = await duplicateService.findDuplicates(inv);
     inv.duplicate = { ...dup, acknowledgedBy: inv.duplicate?.acknowledgedBy, acknowledgedAt: inv.duplicate?.acknowledgedAt };
-    if (inv.status === 'verified') {
-      inv.paymentStatus = paymentStatusFor(newData.grandTotal, inv.amountPaid);
+    if (wasVerified) {
+      // The GST check may have waited over a minute: a payment recorded meanwhile must count.
+      const { amountPaid = 0 } = (await Invoice.findById(inv._id).select('amountPaid').lean()) || {};
+      mustCover(amountPaid);
+      inv.paymentStatus = paymentStatusFor(newData.grandTotal, amountPaid);
       const vendor = await vendorService.upsertFromInvoiceData(user.businessId, newData.vendor);
       inv.vendorId = vendor?._id || null;
     }
@@ -433,7 +467,7 @@ async function update(user, id, input, ctx) {
   if (input.notes !== undefined) inv.notes = input.notes || undefined;
   inv.increment(); // bump version so concurrent editors get a conflict
   await inv.save();
-  await activity.log(ctx, 'invoice.updated', { entityType: 'Invoice', entityId: inv._id, summary: `Edited invoice ${inv.data.invoiceNumber || ''}`.trim(), meta: { fields: inv.correctedFields.slice(0, 30) } });
+  await activity.log(ctx, 'invoice.updated', { entityType: 'Invoice', entityId: inv._id, summary: `${`Edited invoice ${inv.data.invoiceNumber || ''}`.trim()}${accepted ? `: ${accepted.summary}` : ''}`.slice(0, 300), meta: { fields: inv.correctedFields.slice(0, 30), ...accepted?.meta } });
   if (inv.status === 'verified') await background(() => ragService.indexInvoice(inv._id), 'RAG re-index');
   return get(user, inv._id);
 }
@@ -453,6 +487,12 @@ async function verify(user, id, opts, ctx) {
   const missing = REQUIRED_FOR_VERIFY.filter(([, ok]) => !ok(inv.data)).map(([f]) => f);
   if (missing.length) throw new AppError(400, 'MISSING_REQUIRED_FIELDS', `Fill in required fields before verifying: ${missing.join(', ')}`, missing);
 
+  // The GST check did not run earlier (AI service asleep or down): run it now, waiting for it to wake up.
+  // Someone who already confirmed "without a GST check" does not wait again, but errors found now still count.
+  if (['unavailable', 'pending'].includes(inv.validation?.status || 'pending')) {
+    await runValidation(inv, { waitForWake: !opts.acknowledgeUnavailable });
+  }
+
   // Re-check duplicates at verify time: another invoice may have been verified since extraction.
   const dup = await duplicateService.findDuplicates(inv);
   inv.duplicate = { ...dup, acknowledgedBy: inv.duplicate?.acknowledgedBy, acknowledgedAt: inv.duplicate?.acknowledgedAt };
@@ -460,7 +500,13 @@ async function verify(user, id, opts, ctx) {
     await inv.save();
     throw new AppError(409, 'DUPLICATE_WARNING', `This invoice looks like ${dup.status === 'exact' ? 'a duplicate' : 'a possible duplicate'} of an existing invoice. Confirm to verify anyway.`, dup.candidates);
   }
-  if (inv.validation?.status === 'errors' && !opts.acknowledgeValidation) {
+  const unchecked = inv.validation.status === 'unavailable';
+  if (unchecked && !opts.acknowledgeUnavailable) {
+    await inv.save();
+    throw gstUnavailable();
+  }
+  if (inv.validation.status === 'errors' && !opts.acknowledgeValidation) {
+    await inv.save();
     throw new AppError(409, 'VALIDATION_WARNING', 'GST validation found errors. Correct them or confirm to verify anyway.', inv.validation.issues.filter((i) => i.severity === 'error'));
   }
 
@@ -478,8 +524,8 @@ async function verify(user, id, opts, ctx) {
   await inv.save();
   await activity.log(ctx, 'invoice.verified', {
     entityType: 'Invoice', entityId: inv._id,
-    summary: `Verified ${inv.data.invoiceNumber} from ${inv.data.vendor?.name} (${formatINR(inv.data.grandTotal)})`,
-    meta: { acknowledgedDuplicate: dup.status !== 'none', acknowledgedValidation: inv.validation?.status === 'errors' },
+    summary: `Verified ${inv.data.invoiceNumber} from ${inv.data.vendor?.name} (${formatINR(inv.data.grandTotal)})${unchecked ? ' without a GST check' : ''}`,
+    meta: { acknowledgedDuplicate: dup.status !== 'none', acknowledgedValidation: inv.validation.status === 'errors', acknowledgedUnavailable: unchecked },
   });
   await background(() => ragService.indexInvoice(inv._id), 'RAG indexing');
   return get(user, inv._id);
