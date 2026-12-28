@@ -104,13 +104,17 @@ against the business's own vendor list, which the backend provides.
 - Otherwise the LLM receives compact facts with pre-formatted amounts and is told not to do arithmetic.
 - **Grounding check:** every currency amount in the reply must equal a computed amount, and other numbers
   must appear in the facts. Any violation → the reply is discarded and the template is used
-  (`rejectedReason` records why).
+  (`rejectedReason` records why, and the service logs it without figures). The period asked about may be restated in
+  words, e.g. "since 1 October 2026". Answers to document searches are often replaced this way, because amounts
+  that appear only in document text are not accepted.
+- Markdown is removed: the app shows plain text.
 - Retrieved document text is wrapped in `<document>` fences with `<`/`>` neutralised, so an uploaded
   invoice cannot close the fence and inject instructions.
 
 **Embeddings.** `gemini-embedding-001`, 768 dimensions, re-normalised (truncated Matryoshka vectors need
 it). Without a key `/v1/embed` returns 503 and the backend reports "keyword search" to the user — there
-is no fake embedding fallback. Atlas index definition for `invoicechunks`:
+is no fake embedding fallback. Invoices verified before a key was set have no embeddings, so keyword search always
+covers those as well. Atlas index definition for `invoicechunks`:
 ```json
 { "fields": [
   { "type": "vector", "path": "embedding", "numDimensions": 768, "similarity": "cosine" },
@@ -118,9 +122,8 @@ is no fake embedding fallback. Atlas index definition for `invoicechunks`:
 ```
 
 ## Known limitations (honest)
-- The Gemini paths (vision extraction, LLM planning/answers, embeddings) have **not yet been run against
-  the real API** — no key was available. They are tested with a fake provider that mirrors the real
-  wrapper's behaviour (including schema-violation handling).
+- Real Gemini was checked by hand on 2026-12-28 with 5 made-up bills and 3 assistant questions on demo data. That is a
+  small check. The automated tests use a fake provider and never call Gemini. Atlas vector search has not been run.
 - The rule-based parser handles common labelled layouts; tables with unusual column orders or
   multi-line item descriptions will not be parsed into line items.
 - **Tesseract is not installed on the development machine**, so real OCR recognition has never run. The OCR
@@ -129,4 +132,4 @@ is no fake embedding fallback. Atlas index definition for `invoicechunks`:
   `NO_EXTRACTOR` and the user can enter data manually. `/health` reports `ocrAvailable`.
 - Model names and pricing are configuration (`GEMINI_MODEL`, optional price variables) because they change;
   cost per invoice is reported only when prices are configured.
-- Extraction accuracy has not been measured yet; see `AI_EVALUATION.md` (pending).
+- Extraction accuracy on real bills is unknown; see `AI_EVALUATION.md`.

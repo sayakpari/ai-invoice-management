@@ -78,3 +78,12 @@ def test_backend_client_calls_the_endpoints_this_service_exposes(client):
     exposed = set(client.app.openapi()["paths"])
     assert called == {"/health", "/v1/extract", "/v1/validate", "/v1/embed", "/v1/chat/plan", "/v1/chat/answer"}
     assert called <= exposed
+
+
+def test_gst_state_codes_are_identical_in_all_three_parts():
+    root = BACKEND.parents[1]
+    copies = [
+        (root / p / "gst-state-codes.json").read_text(encoding="utf-8")
+        for p in ("ai-service/app/validation", "backend/src/data", "frontend/src/data")
+    ]
+    assert copies[0] == copies[1] == copies[2]

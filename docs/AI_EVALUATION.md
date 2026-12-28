@@ -1,13 +1,15 @@
 # AI Evaluation
 
-> **Status: not started. This document contains no results.** No accuracy, latency, failure-rate or cost figure
-> for the extraction pipeline has been measured yet. Numbers will be added only from real runs, together with
-> the exact configuration that produced them.
-
+> **Status (2026-12-28):** Gemini read 246 of 246 printed values correctly on 5 made-up bills uploaded in the browser
+> ([results](../ai-service/evaluation/results/gemini-bills.md)). They were computer-made pictures, not camera photos. A first evaluation harness exists in
+> [`ai-service/evaluation/`](../ai-service/evaluation/README.md): 5 fictional invoices with correct answers and a
+> script that reports accuracy for each field. It has **not been run with Gemini**, to stay within the free limits.
+> The offline rule-based fallback was run for real: 85 / 85 fields correct on those 5 clean digital PDFs. That
+> number is not Gemini's and does not predict accuracy on scans or photos. The larger plan below is still open.
 ## What exists today
 | Evidence | What it shows | What it does **not** show |
 |---|---|---|
-| 96 AI-service unit/API tests | The pipeline, validation engine, planner and answer writer behave as designed on controlled inputs | Accuracy on varied real-world layouts |
+| 130 AI-service unit/API tests | The pipeline, validation engine, planner and answer writer behave as designed on controlled inputs | Accuracy on varied real-world layouts |
 | 19 real integration checks | One synthetic digital PDF is extracted correctly end-to-end via the PDF text-layer parser | Generalisation; any Gemini or OCR behaviour |
 
 ## Planned evaluation

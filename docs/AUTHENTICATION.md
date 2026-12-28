@@ -11,6 +11,7 @@ Source: `backend/src/routes/index.js`, `controllers/authController.js`, `service
 |---|---|---|---|
 | `POST /api/auth/register` | `name` (1–120), `email`, `password` (8–128, ≥1 letter, ≥1 digit), `businessName` (2–200), `gstin` (optional; format + checksum) — unknown fields rejected | `201 {token, user, business}` | 400 `VALIDATION_ERROR` with `details[{path:'body.<field>', message}]`, 409 email taken, 429 |
 | `POST /api/auth/login` | `email`, `password` (non-empty, ≤128) | `200 {token, user, business}` | 401 "Invalid email or password" (same for unknown email), 401 disabled account, 429 |
+| `POST /api/auth/forgot-password` | `email` | `200 {sent: true}`, or `{sent: false, reason: 'EMAIL_NOT_CONFIGURED'}` when the server cannot send email; the same for every address | 400, 429 |
 | `GET /api/auth/me` | — (Bearer token) | `200 {user, business}` | 401 |
 | `POST /api/auth/logout` | — (Bearer token) | `200 {loggedOut: true}` | 401 |
 

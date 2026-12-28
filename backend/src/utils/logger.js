@@ -6,7 +6,6 @@ function log(level, msg, meta) {
   if (isTest && level !== 'error') return;
   if (isTest && process.env.QUIET_TEST_ERRORS) return;
   const line = { ts: new Date().toISOString(), level, msg, ...(meta || {}) };
-  // eslint-disable-next-line no-console
   (level === 'error' ? console.error : console.log)(JSON.stringify(line));
 }
 

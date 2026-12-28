@@ -1,7 +1,8 @@
 'use strict';
 const { z } = require('zod');
 const mongoose = require('mongoose');
-const { isValidGstin, normalizeGstin } = require('../utils/gstin');
+const { gstinProblem, normalizeGstin } = require('../utils/gstin');
+const { isRealDate } = require('../utils/dates');
 
 const objectId = z.string().refine((v) => mongoose.isValidObjectId(v), 'Invalid id');
 const idParams = z.object({ id: objectId });
@@ -16,9 +17,14 @@ const password = z.string()
   .regex(/\d/, 'Password must contain a number');
 
 const gstin = z.string().trim().transform((v) => normalizeGstin(v))
-  .refine((v) => v === '' || isValidGstin(v), 'Invalid GSTIN (format or checksum)');
+  .superRefine((v, ctx) => {
+    const problem = v === '' ? null : gstinProblem(v);
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+  });
 
-const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected date as YYYY-MM-DD');
+const dateOnly = z.string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: 'Expected date as YYYY-MM-DD', abort: true })
+  .refine(isRealDate, 'This date does not exist');
 
 /** Integer paise amount. */
 const paise = z.number().int('Amount must be in integer paise').min(-1e13).max(1e13);

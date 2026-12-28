@@ -92,6 +92,9 @@ export default function LoginPage() {
           error={errors.password}
           disabled={submitting}
         />
+        <div className="-mt-2 flex justify-end">
+          <Link to="/forgot-password" className="text-sm font-medium text-brand-700 hover:underline">Forgot password?</Link>
+        </div>
         <Button type="submit" className="w-full justify-center" disabled={submitting}>
           {submitting ? <><Spinner /> Signing in…</> : 'Sign in'}
         </Button>

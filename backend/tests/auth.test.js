@@ -1,6 +1,7 @@
 'use strict';
 const h = require('./helpers');
 const emailService = require('../src/services/emailService');
+const env = require('../src/config/env');
 
 const { expect, describe, test, before, after, beforeEach, spyOn } = h;
 const { app, request } = h;
@@ -96,6 +97,10 @@ describe('password reset & change', () => {
     expect(forgot.status).toBe(200);
     const link = spy.mock.calls[0][0].text.match(/https?:\/\/\S+/)[0];
     const token = new URL(link).searchParams.get('token');
+    // Contract with the frontend page frontend/src/pages/auth/ResetPasswordPage.jsx (route /reset-password).
+    expect(new URL(link).pathname).toBe('/reset-password');
+    expect(new URL(link).searchParams.get('email')).toBe(o.email);
+    expect(token).toMatch(/^[a-f0-9]{64}$/);
     spy.mockRestore();
 
     const bad = await request(app).post('/api/auth/reset-password').send({ email: o.email, token: 'a'.repeat(64), password: 'NewPassw0rd' });
@@ -109,10 +114,29 @@ describe('password reset & change', () => {
     expect(reuse.status).toBe(400);
   });
 
-  test('forgot-password does not reveal whether an account exists', async () => {
-    const res = await request(app).post('/api/auth/forgot-password').send({ email: 'ghost@example.com' });
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sent: true });
+  test('forgot-password does not reveal whether an account exists, with or without email, even when sending fails', async () => {
+    const o = await h.registerOwner();
+    const ask = async (email) => {
+      const res = await request(app).post('/api/auth/forgot-password').send({ email });
+      return { status: res.status, body: res.body };
+    };
+    const notConfigured = { status: 200, body: { sent: false, reason: 'EMAIL_NOT_CONFIGURED' } };
+    expect(await ask(o.email)).toEqual(notConfigured);
+    expect(await ask('ghost@example.com')).toEqual(notConfigured);
+
+    env.emailConfigured = true;
+    const spy = spyOn(emailService, 'send').mockRejectedValue(new Error('connect ETIMEDOUT'));
+    try {
+      expect(await ask(o.email)).toEqual({ status: 200, body: { sent: true } });
+      expect(await ask('ghost@example.com')).toEqual({ status: 200, body: { sent: true } });
+      expect(spy).toHaveBeenCalledTimes(1);
+      // A mail server that never answers must not make real accounts slower to reply.
+      spy.mockReturnValue(new Promise(() => {}));
+      expect((await ask(o.email)).status).toBe(200);
+    } finally {
+      spy.mockRestore();
+      env.emailConfigured = false;
+    }
   });
 
   test('change password requires the current password', async () => {

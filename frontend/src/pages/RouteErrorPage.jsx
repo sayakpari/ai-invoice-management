@@ -9,7 +9,6 @@ import Button from '../components/ui/Button';
  */
 export default function RouteErrorPage() {
   const error = useRouteError();
-  // eslint-disable-next-line no-console
   console.error(error);
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">

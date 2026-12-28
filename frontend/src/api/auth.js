@@ -31,3 +31,18 @@ export async function logout() {
   const { data } = await api.post('/auth/logout');
   return data;
 }
+
+/**
+ * POST /api/auth/forgot-password {email} → 200 {sent: true}, or {sent: false, reason: 'EMAIL_NOT_CONFIGURED'} when the
+ * server cannot send email. The answer is the same whether or not the account exists.
+ */
+export async function forgotPassword({ email }) {
+  const { data } = await api.post('/auth/forgot-password', { email }, { skipAuth: true });
+  return data;
+}
+
+/** POST /api/auth/reset-password {email, token, password} → 200 {reset: true}. Also used to accept a team invite. */
+export async function resetPassword({ email, token, password }) {
+  const { data } = await api.post('/auth/reset-password', { email, token, password }, { skipAuth: true });
+  return data;
+}

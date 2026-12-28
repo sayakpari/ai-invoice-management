@@ -3,9 +3,18 @@ import calendar
 import re
 from datetime import date, timedelta
 
+from app.core.errors import ProcessingError
+
 MONTHS = {name.lower(): i for i, name in enumerate(calendar.month_name) if name}
 MONTHS.update({name.lower(): i for i, name in enumerate(calendar.month_abbr) if name})
 MONTHS["sept"] = 9
+
+
+def _iso(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError as e:
+        raise ProcessingError("INVALID_DATE", f"The date {value} does not exist", 400) from e
 
 
 def _month_range(y: int, m: int) -> tuple[date, date]:
@@ -21,7 +30,7 @@ def parse_range(text: str, today: date) -> tuple[date | None, date | None]:
     t = text.lower()
     m = re.search(r"(?:between|from)\s+(\d{4}-\d{2}-\d{2})\s+(?:and|to)\s+(\d{4}-\d{2}-\d{2})", t)
     if m:
-        return date.fromisoformat(m[1]), date.fromisoformat(m[2])
+        return _iso(m[1]), _iso(m[2])
     if "today" in t:
         return today, today
     if "yesterday" in t:

@@ -10,6 +10,7 @@ Three kinds of findings are kept deliberately separate:
 All amounts are integer paise. Tolerances absorb legitimate rounding (GST is commonly rounded
 per line or to the rupee), so only real discrepancies are flagged.
 """
+import re
 from datetime import date
 
 from app.core.money import format_inr
@@ -24,6 +25,9 @@ DISCLAIMER = (
 
 # GST rate slabs, incl. the 2025 rationalisation (5/18/40) and legacy 12/28 still seen on older invoices.
 STANDARD_RATES = [0.0, 0.1, 0.25, 1.0, 1.5, 3.0, 5.0, 6.0, 7.5, 12.0, 18.0, 28.0, 40.0]
+
+# Goods (HSN) and services (SAC, chapter 99): 4, 6 or 8 digits. Printed spaces/dots ("8471.30") are ignored.
+HSN_SAC_RE = re.compile(r"(?!00)[0-9]{4}(?:[0-9]{2}){0,2}")
 
 ROUND_TOLERANCE = 100  # ₹1.00 — invoices are routinely rounded to the nearest rupee
 
@@ -160,6 +164,10 @@ def validate_invoice(inv: InvoiceData, business_gstin: str | None = None, today:
             c.add("NONSTANDARD_LINE_RATE", "warning", "compliance", f"Line {i}: tax rate {it.tax_rate}% is not a standard GST rate.", field=f"items.{i - 1}.taxRate")
         if (total_tax > 0) and not it.hsn_sac:
             c.add("MISSING_HSN", "info", "data_quality", f"Line {i}: HSN/SAC code missing (mandatory above certain turnover thresholds).", field=f"items.{i - 1}.hsnSac")
+        elif it.hsn_sac and not HSN_SAC_RE.fullmatch(re.sub(r"[\s.]", "", it.hsn_sac)):
+            c.add("INVALID_HSN_FORMAT", "warning", "data_quality",
+                  f"Line {i}: HSN/SAC code '{it.hsn_sac}' is not in a valid format (it should be 4, 6 or 8 digits). Check the document.",
+                  field=f"items.{i - 1}.hsnSac")
 
     taxable = inv.taxable_value
     if inv.items and taxable is not None and all(it.taxable_value is not None for it in inv.items):

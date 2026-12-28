@@ -1,6 +1,11 @@
 # Testing
 
-All numbers below come from actual runs on 2026-12-10. Re-run the commands to reproduce.
+Test counts are from 2026-12-28; older checks show their own date. For what was run most recently see
+[STATUS.md](../STATUS.md).
+
+On a computer where Windows Smart App Control blocks the temporary MongoDB, the backend tests that need a database cannot
+run. They run on GitHub Actions. Without a database: `node --test tests/db.test.js tests/config.test.js
+tests/unit.test.js tests/validation.test.js tests/aiClient.test.js`. Never run the suite against a real database.
 
 ## How to run
 
@@ -32,11 +37,29 @@ cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
 
 | Suite | Result |
 |---|---|
-| Backend (`node:test`) | **100 / 100 passed** |
-| AI service (pytest) | **96 / 96 passed** (validation 17, extraction 21, OCR 12, chat 28, API 11, contract 7) |
-| Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** |
-| Frontend (Vitest + React Testing Library) | **47 / 47 passed**; production build OK; real-browser checks: shell 17 / 17, authentication 20 / 20 |
-| OpenAPI consistency (`docs:check`) | **49 / 49 operations match**, 269 `$ref`s resolved |
+| Backend (`node:test`) | 172 tests: 45 need no database, 127 do; ESLint 0 errors |
+| AI service (pytest) | **130 / 130 passed**; none can call Gemini; ruff: all checks passed |
+| Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** (2026-12-24) |
+| Frontend (Vitest + React Testing Library) | **153 / 153 passed**; production build OK; ESLint 0 errors, 15 warnings |
+| OpenAPI consistency (`docs:check`) | **52 / 52 operations match**, 287 `$ref`s resolved |
+| Real-browser end-to-end (2026-12-24, production build) | **18 / 18 checks passed**, see below |
+
+**Real-browser end-to-end check (2026-12-24, 18 / 18).** Real AI service (no Gemini key), real backend, temporary
+in-memory MongoDB, the production frontend build served with fallback to `index.html` (as `vercel.json` does), headless Microsoft Edge driven through the DevTools protocol (real mouse clicks
+and typing). Checked: register a business; upload `backend/tests/fixtures/sample-invoice.pdf` and the AI service
+reads it (rule-based) to *Needs review*; review screen shows the PDF beside the fields; edit, then **Save and verify**;
+dashboard shows ₹ amounts and GST by month; **GST summary** and **invoice list** Excel files download and contain the
+expected sheets; no sideways scrolling at 390 px on dashboard, invoices, review, payments, settings and assistant;
+Tab reaches the navigation and Enter follows the link; pressing reload on 8 screens (including an invoice) reloads
+them, still signed in, never a 404; with a proxy that holds requests for 9 s like a sleeping free-tier host, the
+"The server is waking up…" banner appears after about 4 s and the page then loads by itself; sign in as the demo owner (`npm run seed:demo`); vendor list and
+detail; record a part payment (remaining balance correct); AI assistant answers "Which invoices are overdue?" from the
+database; notifications and GST filing settings load; a second business sees only its own 2 invoices and gets
+"Invoice not found" for the first business's invoice URL; no unexpected browser console errors.
+Two dashboard layout bugs found by screenshot were fixed (chart legend overlapping the top axis label; filing
+reminder card squeezing its text).
+**Not verified:** OCR, Cloudinary, SMTP, Atlas Vector Search, any deployment.
+Gemini (bills and the assistant) and GitHub Actions were verified on 2026-12-28: see [STATUS.md](../STATUS.md).
 
 ## What is covered
 
@@ -49,6 +72,9 @@ cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
 - `reminders.test.js` — reminder stages, idempotency under re-runs and concurrent runs, paid invoices skipped, consent gating, retry with backoff, "skipped" when SMTP is not configured, notification API.
 - `chat.test.js` — exact DB figures, business-scoped facts passed to the answer step, unknown vendor, malicious plan fields stripped, keyword retrieval scoped by business, conversation history, template fallback, RAG chunking and local cosine retrieval.
 - `recovery.test.js` (12) — interrupted processing: stale `processing` retryable (with or without a start time), fresh one 409 with no AI call, recovery marks only stale `processing`/`uploaded` invoices failed and notifies the right business, cross-business retry 404, idempotent re-runs, verified/rejected/review/failed invoices untouched however old, concurrent retries run one extraction, late results and late failures from abandoned workers discarded (with and without a recovery run in between), stuck invoice deletable after recovery, scheduler includes recovery. Each fence was mutation-tested: removing it makes a test fail.
+- `aiClient.test.js` (7, no database) — waits for a sleeping AI service, gives up in time, never repeats a document read.
+- `aiLimits.test.js` (8) — AI reading limits: each scope, manual entry afterwards, 20 parallel requests, renewal at midnight IST.
+- `gstConfirm.test.js` (8) — GST check re-run on verify, confirmation when it cannot run, confirmation and log entry for edits that break a verified invoice, payment made during the wait.
 - `unit.test.js` — paise parsing/formatting, GSTIN checksum, fuzzy matching, IST dates, data sanitisation, magic bytes, key stripping.
 
 The AI service is mocked in these tests; field-confidence fixtures use the real dotted-key format.
@@ -62,7 +88,7 @@ The AI service is mocked in these tests; field-confidence fixtures use the real 
 - `test_contract.py` (7) — reads the backend source and checks field names, intents, plan keys, validation-issue shape/enums, extraction methods and endpoint paths. Verified to fail when a backend intent is renamed.
 
 ### Frontend (`frontend/src/**/*.test.*`)
-- `App.test.jsx` (15) — sidebar lists every section and marks the current one (`aria-current`), navigation changes page/URL/active item, unbuilt sections say so and list their real endpoints, 404 page with working link, mobile menu (open, focus moves to close button, Escape, backdrop, X, closes after choosing a link), keyboard access (skip link → focusable `<main>`, Tab order through the sidebar + Enter, every button has an accessible name, Tab trapped inside the open drawer, focus returns to the menu button and page scrolling is restored on close), backend status checking / online / database unavailable / offline and click-to-recheck.
+- `App.test.jsx` (15) — sidebar lists every section and marks the current one (`aria-current`), navigation changes page/URL/active item, every section opens its real screen, 404 page with working link, mobile menu (open, focus moves to close button, Escape, backdrop, X, closes after choosing a link), keyboard access (skip link → focusable `<main>`, Tab order through the sidebar + Enter, every button has an accessible name, Tab trapped inside the open drawer, focus returns to the menu button and page scrolling is restored on close), backend status checking / online / database unavailable / offline and click-to-recheck.
   The three focus tests were confirmed to fail against the previous `MobileNav`/`AppLayout` (they catch the missing behaviour).
 - `auth/auth.test.jsx` (28, **mocked backend**) — protected routes redirect to /login and return to the requested page
   (incl. query string); public routes redirect signed-in users; safe redirect paths; login success (exact request body,
@@ -132,7 +158,7 @@ as *failed* and the user can retry or enter the data manually.
 ## Not yet tested (and why)
 | Item | Reason |
 |---|---|
-| Real Gemini extraction / planning / answers / embeddings | No API key available; covered by a fake provider only |
+| Gemini accuracy on real bills | Only 5 made-up bills and 3 assistant questions were checked by hand |
 | Real Tesseract OCR recognition | Not installed on the dev machine (wiring verified with a stub — see *OCR status*) |
 | Atlas `$vectorSearch` | Requires an Atlas cluster with the vector index |
 | Real SMTP delivery, Cloudinary storage | No provider credentials |

@@ -42,6 +42,7 @@ function invoiceUpload(req, res, next) {
     }
     req.file.detectedMime = sniffed;
     // Strip path components and control characters from the original name before we store it.
+    // eslint-disable-next-line no-control-regex -- deliberately matches control characters
     req.file.safeName = req.file.originalname.replace(/[\\/]/g, '_').replace(/[\u0000-\u001f]/g, '').slice(0, 200);
     return next();
   });

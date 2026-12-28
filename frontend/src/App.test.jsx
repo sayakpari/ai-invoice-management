@@ -42,10 +42,12 @@ describe('application shell', () => {
     await screen.findByText('Server online');
   });
 
-  test('unbuilt sections say so honestly and list the real endpoints they will use', async () => {
-    await renderAt('/payments');
-    expect(screen.getByText('This screen is not built yet')).toBeInTheDocument();
-    expect(screen.getByText('GET /api/payments')).toBeInTheDocument();
+  // Replaces the old "unbuilt sections say so honestly" test: no placeholder screens are left, so
+  // every section in the navigation must open its real screen (its own heading, no "not built" text).
+  test.each(NAV_ITEMS.map((i) => [i.path, i.label]))('%s opens its real screen, not a placeholder', async (path, label) => {
+    await renderAt(path);
+    expect(screen.getByRole('heading', { level: 1, name: label })).toBeInTheDocument();
+    expect(screen.queryByText(/not built yet/i)).not.toBeInTheDocument();
     await screen.findByText('Server online');
   });
 

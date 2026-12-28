@@ -11,4 +11,5 @@ module.exports = {
   ChatMessage: require('./ChatMessage'),
   ActivityLog: require('./ActivityLog'),
   InvoiceChunk: require('./InvoiceChunk'),
+  AiUsage: require('./AiUsage'),
 };

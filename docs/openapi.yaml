@@ -94,7 +94,9 @@ paths:
           application/json:
             schema: { type: object, additionalProperties: false, required: [email], properties: { email: { type: string, format: email } } }
       responses:
-        '200': { description: Accepted, content: { application/json: { schema: { type: object, properties: { sent: { type: boolean, const: true } } } } } }
+        '200':
+          description: The same answer whether or not the account exists. `sent` is false when the server has no email set up.
+          content: { application/json: { schema: { type: object, required: [sent], properties: { sent: { type: boolean }, reason: { type: string, enum: [EMAIL_NOT_CONFIGURED] } } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /auth/reset-password:
@@ -232,6 +234,13 @@ paths:
                   properties:
                     documentRetentionDays: { type: [integer, 'null'], minimum: 30, maximum: 3650, description: null keeps original documents forever }
                     reminderEmailsEnabled: { type: boolean, description: Business-level consent for reminder emails }
+                    gstFiling:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        enabled: { type: boolean }
+                        remindDaysBefore: { type: integer, minimum: 0, maximum: 15 }
+                        returns: { $ref: '#/components/schemas/GstFilingSettings/properties/returns' }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/BusinessProfile' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -356,6 +365,8 @@ paths:
         The file type is checked by its content (magic bytes), not only the extension/MIME.
         Processing (AI extraction → GST validation → duplicate check) runs in the background;
         poll `GET /invoices/{id}` until `status` is `review_required` or `failed`.
+        When an AI reading limit is reached the file is still stored, with `status: failed` and the reason in
+        `processingError`; the data can be entered with `PUT /invoices/{id}`.
       requestBody:
         required: true
         content:
@@ -421,6 +432,9 @@ paths:
         `extraction.raw` is never changed; `correctedFields` lists the fields that now differ from it.
         Editing a failed invoice moves it to `review_required` (manual entry).
         Send `version` (from the detail response) to get a 409 if someone else edited meanwhile.
+        On a verified invoice, an edit that causes new GST errors, or that cannot be checked, answers 409
+        `VALIDATION_WARNING` / `VALIDATION_UNAVAILABLE` and saves nothing until the matching acknowledge flag is sent; the
+        confirmation is written to the activity log.
       requestBody:
         required: true
         content:
@@ -431,6 +445,8 @@ paths:
               properties:
                 data: { $ref: '#/components/schemas/InvoiceDataInput' }
                 notes: { type: [string, 'null'], maxLength: 2000 }
+                acknowledgeValidation: { type: boolean, default: false }
+                acknowledgeUnavailable: { type: boolean, default: false }
                 version: { type: integer, minimum: 0 }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/InvoiceDetail' } } } }
@@ -472,7 +488,9 @@ paths:
       description: |
         Permission: invoice:verify (owner, accountant). Only `review_required` invoices.
         Requires vendor.name, invoiceNumber, invoiceDate and a positive grandTotal (`MISSING_REQUIRED_FIELDS`).
-        Returns 409 `DUPLICATE_WARNING` / `VALIDATION_WARNING` unless the matching acknowledge flag is true.
+        If the GST check has not run (status `unavailable`), it is run now; this can take up to `AI_WAKE_TIMEOUT_MS` (90 s).
+        Returns 409 `DUPLICATE_WARNING` / `VALIDATION_WARNING` / `VALIDATION_UNAVAILABLE` unless the matching acknowledge
+        flag (`acknowledgeDuplicate` / `acknowledgeValidation` / `acknowledgeUnavailable`) is true.
         Verified invoices count in payments, analytics and the assistant, and are indexed for search.
       requestBody:
         content:
@@ -483,12 +501,13 @@ paths:
               properties:
                 acknowledgeDuplicate: { type: boolean, default: false }
                 acknowledgeValidation: { type: boolean, default: false }
+                acknowledgeUnavailable: { type: boolean, default: false }
                 version: { type: integer, minimum: 0 }
       responses:
         '200': { description: Verified, content: { application/json: { schema: { $ref: '#/components/schemas/InvoiceDetail' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: 'DUPLICATE_WARNING (details = candidates), VALIDATION_WARNING (details = error issues) or CONFLICT (stale version)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: 'DUPLICATE_WARNING (details = candidates), VALIDATION_WARNING (details = error issues), VALIDATION_UNAVAILABLE (the GST check could not run) or CONFLICT (stale version)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /invoices/{id}/reject:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
@@ -517,6 +536,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: 'CONFLICT: the invoice is still being processed by a live job', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { description: 'AI_LIMIT_REACHED: an AI reading limit was reached; the invoice is unchanged', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   # ------------------------------------------------------------------ vendors
   /vendors:
@@ -683,7 +703,7 @@ paths:
   /analytics/monthly:
     get:
       tags: [Analytics]
-      summary: Monthly invoiced, paid and GST totals
+      summary: Monthly invoiced, paid and GST totals (CGST, SGST, IGST and cess separately)
       parameters:
         - { name: months, in: query, schema: { type: integer, minimum: 1, maximum: 36, default: 12 } }
       responses:
@@ -706,6 +726,55 @@ paths:
           content:
             application/json:
               schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/VendorAnalyticsRow' } } } }
+  /analytics/gst-filing:
+    get:
+      tags: [Analytics]
+      summary: Upcoming GST filing reminders (configurable; confirm on the GST portal)
+      description: 'Permission: analytics:read. Configure with PUT /business/profile settings.gstFiling. This app never files returns.'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/GstFiling' } } } }
+
+  # ------------------------------------------------------------------ exports
+  /exports/invoices.xlsx:
+    get:
+      tags: [Exports]
+      summary: Download the (filtered) invoice list as Excel
+      description: |
+        Permission: invoice:read. Same filters as GET /invoices (no paging), at most 10,000 rows
+        (`X-Export-Truncated: true` when cut). Text cells starting with = + - @ are prefixed with an
+        apostrophe (formula-injection protection). Amounts in rupees, dates DD/MM/YYYY.
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/InvoiceStatus' } }
+        - { name: paymentStatus, in: query, schema: { type: string, enum: [unpaid, partially_paid, paid, overdue] } }
+        - { name: vendorId, in: query, schema: { $ref: '#/components/schemas/ObjectId' } }
+        - { name: dateFrom, in: query, schema: { $ref: '#/components/schemas/Date' } }
+        - { name: dateTo, in: query, schema: { $ref: '#/components/schemas/Date' } }
+        - { name: minAmount, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: maxAmount, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: sort, in: query, schema: { type: string, default: -createdAt } }
+      responses:
+        '200':
+          description: Excel file (attachment)
+          headers:
+            X-Export-Rows: { schema: { type: integer } }
+            X-Export-Truncated: { schema: { type: string, enum: ['true'] } }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /exports/gst-summary.xlsx:
+    get:
+      tags: [Exports]
+      summary: Download the monthly GST summary (verified invoices) as Excel
+      description: 'Permission: analytics:read. Sheets: GST by month (CGST/SGST/IGST/cess + totals), Verified invoices, Read me.'
+      parameters:
+        - { name: months, in: query, schema: { type: integer, minimum: 1, maximum: 36, default: 12 } }
+      responses:
+        '200':
+          description: Excel file (attachment)
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+        '400': { $ref: '#/components/responses/ValidationError' }
 
   # ------------------------------------------------------------------ AI assistant
   /ai/chat:
@@ -1033,6 +1102,7 @@ components:
           properties:
             documentRetentionDays: { type: [integer, 'null'] }
             reminderEmailsEnabled: { type: boolean }
+            gstFiling: { $ref: '#/components/schemas/GstFilingSettings' }
         createdAt: { type: string, format: date-time }
     ActivityItem:
       type: object
@@ -1125,6 +1195,7 @@ components:
     InvoiceSummary:
       type: object
       properties:
+        processingError: { type: [string, 'null'], description: 'Why reading failed or was not started (only when status is failed)' }
         id: { $ref: '#/components/schemas/ObjectId' }
         status: { $ref: '#/components/schemas/InvoiceStatus' }
         invoiceNumber: { type: [string, 'null'] }
@@ -1269,8 +1340,50 @@ components:
         month: { type: string, example: 2026-11 }
         invoiced: { $ref: '#/components/schemas/Paise' }
         invoiceCount: { type: integer }
-        gst: { $ref: '#/components/schemas/Paise' }
+        taxableValue: { $ref: '#/components/schemas/Paise' }
+        cgst: { $ref: '#/components/schemas/Paise' }
+        sgst: { $ref: '#/components/schemas/Paise' }
+        igst: { $ref: '#/components/schemas/Paise' }
+        cess: { $ref: '#/components/schemas/Paise' }
+        gst: { $ref: '#/components/schemas/Paise', description: cgst + sgst + igst + cess }
         paid: { $ref: '#/components/schemas/Paise' }
+    GstFilingSettings:
+      type: object
+      properties:
+        enabled: { type: boolean, default: true }
+        remindDaysBefore: { type: integer, minimum: 0, maximum: 15, default: 3 }
+        returns:
+          type: array
+          maxItems: 10
+          description: Empty array = back to the defaults (GSTR-1 on the 11th, GSTR-3B on the 20th)
+          items:
+            type: object
+            required: [code, dayOfMonth]
+            properties:
+              code: { type: string, maxLength: 20, example: GSTR-3B }
+              label: { type: string, maxLength: 80 }
+              dayOfMonth: { type: integer, minimum: 1, maximum: 31, description: A day past the month end moves to the last day }
+              enabled: { type: boolean, default: true }
+        usingDefaults: { type: boolean, readOnly: true }
+    GstFiling:
+      type: object
+      description: Reminders only, never official dates — always confirm on the GST portal.
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string, example: GSTR-3B }
+              label: { type: string }
+              period: { type: string, example: 2026-11, description: Tax month the return is for }
+              dueDate: { $ref: '#/components/schemas/Date' }
+              daysLeft: { type: integer }
+              remind: { type: boolean, description: Within remindDaysBefore }
+              confirmOnPortal: { type: boolean, enum: [true] }
+        settings: { $ref: '#/components/schemas/GstFilingSettings' }
+        businessHasGstin: { type: boolean, description: Reminder notifications are only created for businesses with a GSTIN }
+        disclaimer: { type: string }
     VendorAnalyticsRow:
       type: object
       properties:
@@ -1308,6 +1421,7 @@ components:
               amount: { $ref: '#/components/schemas/Paise' }
         gst: { $ref: '#/components/schemas/GstTotals' }
         gstThisMonth: { $ref: '#/components/schemas/GstTotals' }
+        gstFiling: { $ref: '#/components/schemas/GstFiling' }
         monthly: { type: array, items: { $ref: '#/components/schemas/MonthlyRow' }, description: Last 6 months }
         topVendors: { type: array, items: { $ref: '#/components/schemas/VendorAnalyticsRow' } }
         upcomingPayments: { type: array, items: { $ref: '#/components/schemas/InvoiceSummary' } }
@@ -1359,7 +1473,7 @@ components:
         id: { $ref: '#/components/schemas/ObjectId' }
         type:
           type: string
-          enum: [payment_due_soon, payment_due_tomorrow, payment_due_today, payment_overdue, processing_failed, processing_complete, duplicate_detected, system]
+          enum: [payment_due_soon, payment_due_tomorrow, payment_due_today, payment_overdue, processing_failed, processing_complete, duplicate_detected, gst_filing_due, system]
         title: { type: string }
         message: { type: string }
         invoiceId: { type: [string, 'null'] }

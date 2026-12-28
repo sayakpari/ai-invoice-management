@@ -1,0 +1,42 @@
+{
+  "id": "inv-05-cess",
+  "about": "Inter-state Delhi to Maharashtra, IGST 28% plus compensation cess 12%, no customer GSTIN.",
+  "lines": [
+    "Pretend Beverages",
+    "FICTIONAL SAMPLE - not a real business or invoice",
+    "Godown 9, Imaginary Food Park, New Delhi, Delhi 110000",
+    "GSTIN: 07TESTF0006F1Z7",
+    "TAX INVOICE",
+    "Invoice No: PB/DL/5521",
+    "Invoice Date: 05/12/2026",
+    "Due Date: 04/01/2027",
+    "Place of Supply: 27-Maharashtra",
+    "Bill To:",
+    "Example Corner Store",
+    "Description                 HSN    Qty   Rate      Amount",
+    "Aerated drink (case of 24)  2202   200   480.00    96,000.00",
+    "Taxable Value: 96,000.00",
+    "IGST @ 28%: 26,880.00",
+    "Cess @ 12%: 11,520.00",
+    "Grand Total: 1,34,400.00"
+  ],
+  "expected": {
+    "vendor.name": "Pretend Beverages",
+    "vendor.gstin": "07TESTF0006F1Z7",
+    "customer.name": "Example Corner Store",
+    "customer.gstin": null,
+    "invoiceNumber": "PB/DL/5521",
+    "invoiceDate": "2026-12-05",
+    "dueDate": "2027-01-04",
+    "taxableValue": 9600000,
+    "cgst": null,
+    "sgst": null,
+    "igst": 2688000,
+    "cess": 1152000,
+    "discount": null,
+    "roundOff": null,
+    "grandTotal": 13440000,
+    "items.count": 1,
+    "items.lineAmounts": [9600000]
+  }
+}

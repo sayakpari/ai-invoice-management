@@ -10,7 +10,7 @@ const S = require('../validators/schemas');
 const auth = require('../controllers/authController');
 const business = require('../controllers/businessController');
 const invoices = require('../controllers/invoiceController');
-const { vendors, payments, analytics, ai, notifications, admin } = require('../controllers/miscControllers');
+const { vendors, payments, analytics, exports: exportsCtl, ai, notifications, admin } = require('../controllers/miscControllers');
 
 const router = express.Router();
 const id = validate({ params: idParams });
@@ -75,6 +75,10 @@ b.delete('/payments/:id', can('payment:delete'), id, payments.remove);
 b.get('/analytics/overview', can('analytics:read'), analytics.overview);
 b.get('/analytics/monthly', can('analytics:read'), validate({ query: S.analytics.monthly }), analytics.monthly);
 b.get('/analytics/vendors', can('analytics:read'), validate({ query: S.analytics.vendors }), analytics.vendors);
+b.get('/analytics/gst-filing', can('analytics:read'), analytics.gstFiling);
+
+b.get('/exports/invoices.xlsx', can('invoice:read'), validate({ query: S.exports.invoices }), exportsCtl.invoices);
+b.get('/exports/gst-summary.xlsx', can('analytics:read'), validate({ query: S.exports.gstSummary }), exportsCtl.gstSummary);
 
 b.post('/ai/chat', can('ai:chat'), aiLimiter, validate({ body: S.ai.chat }), ai.chat);
 b.get('/ai/conversations', can('ai:chat'), ai.conversations);

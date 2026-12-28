@@ -81,7 +81,7 @@ def extract(data: bytes) -> ExtractionResponse:
             text, method = _text_for_fallback(doc, settings.max_pdf_pages)
         except ProcessingError:
             if llm_error:
-                raise llm_error  # the more useful error: the provider failed and there is no fallback
+                raise llm_error from None  # the more useful error: the provider failed and there is no fallback
             raise
         doc_text = text
         inv, conf = heuristic_parser.parse(text)

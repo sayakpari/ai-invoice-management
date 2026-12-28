@@ -10,10 +10,13 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "node --test --test-concurrency=1 --test-timeout=120000 \"tests/**/*.test.js\"",
+    "test:ci": "node --test --test-concurrency=1 --test-timeout=120000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/githubReporter.mjs --test-reporter-destination=stdout \"tests/**/*.test.js\"",
     "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-timeout=120000 \"tests/**/*.test.js\"",
     "create-admin": "node scripts/createAdmin.js",
     "test:integration": "node scripts/integration-check.js",
-    "docs:check": "node scripts/check-openapi.js"
+    "docs:check": "node scripts/check-openapi.js",
+    "lint": "eslint .",
+    "seed:demo": "node scripts/seedDemo.js"
   },
   "type": "commonjs",
   "dependencies": {
@@ -31,11 +34,16 @@
     "node-cron": "^4.6.0",
     "nodemailer": "^10.6.6",
     "swagger-ui-express": "^5.0.1",
+    "write-excel-file": "^4.1.23",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
     "expect": "^30.5.2",
+    "fflate": "^0.8.4",
+    "globals": "^17.15.1",
     "jest-mock": "^30.5.2",
     "mongodb-memory-server": "^12.0.0",
     "nodemon": "^3.1.14",
@@ -44,5 +52,10 @@
   "private": true,
   "engines": {
     "node": ">=20"
+  },
+  "overrides": {
+    "nodemon": {
+      "minimatch": "^11.0.28"
+    }
   }
 }

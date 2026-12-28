@@ -7,7 +7,6 @@ from app.extraction.pipeline import extract
 from app.extraction.prompts import EXTRACTION_SYSTEM
 from tests.conftest import STANDARD_INVOICE_LINES, llm_payload, make_image, make_pdf, make_scanned_pdf
 
-
 # ---------------------------------------------------------------- vision LLM path
 
 def test_llm_extraction_converts_rupees_to_exact_paise(fake_llm):
@@ -21,7 +20,7 @@ def test_llm_extraction_converts_rupees_to_exact_paise(fake_llm):
     # The PDF itself (not extracted text) is sent to the model, with the security rules in the system prompt.
     call = fake_llm.calls[0]
     assert call["system"] == EXTRACTION_SYSTEM
-    assert getattr(call["contents"][0], "inline_data").mime_type == "application/pdf"
+    assert call["contents"][0].inline_data.mime_type == "application/pdf"
 
 
 def test_images_are_sent_as_jpeg_with_exif_fix(fake_llm):

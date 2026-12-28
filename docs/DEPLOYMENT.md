@@ -1,20 +1,33 @@
 # Deployment
 
-> **Status: planned — nothing has been deployed yet.** This guide describes the intended setup based on the
-> code's configuration. Each step must be verified when it is first carried out (Phase 11). Hosting providers
+> **Status: config written, nothing deployed or verified.** `render.yaml` (backend + AI service) and
+> `frontend/vercel.json` follow this guide. Each step must be verified when it is first carried out. Hosting providers
 > change their free tiers, limits and prices; check current terms before creating anything, and do not enable a
 > paid plan without deciding to.
 
 ## Target topology
 | Part | Host | Notes |
 |---|---|---|
-| Frontend (React/Vite) | Vercel | Not built yet |
+| Frontend (React/Vite) | Vercel | `frontend/vercel.json` (SPA rewrites, security headers) |
 | Backend API | Render — Node web service | Root `backend/`, start `npm start` |
 | AI service | Render — Python web service | Root `ai-service/` |
 | Database | MongoDB Atlas | Also hosts the vector search index |
 | Documents | Cloudinary (private authenticated assets) | Render instance disks are ephemeral — `local` storage would lose files |
-| Email | Any SMTP provider (Brevo, Resend, SendGrid, …) | Optional |
+| Email | Any SMTP provider (Brevo, Resend, SendGrid, …) | Optional. **Render's free plan blocks the usual SMTP ports**: see section 3a |
 | LLM | Google Gemini API | Optional; may be billed |
+
+## Quick path: Render Blueprint + Vercel
+1. Create the MongoDB Atlas cluster and the Cloudinary account first (sections 1 and below); keep their values ready.
+2. Render → **New → Blueprint** → pick this repository. Render reads `render.yaml` and creates `invoice-ai` and
+   `invoice-api` on the **free** plan. It generates `JWT_SECRET` and the shared `INTERNAL_API_KEY`/`AI_SERVICE_KEY`
+   itself, and asks for every value marked `sync: false` (MongoDB URI, Cloudinary, URLs, optional Gemini and SMTP).
+3. After the first deploy, set `AI_SERVICE_URL` on `invoice-api` to the AI service's `https://…onrender.com` URL.
+4. Vercel → import the repository, root directory `frontend`, set `VITE_API_BASE_URL` to the API's URL, deploy.
+5. Put the Vercel URL into `CORS_ORIGINS` and `FRONTEND_URL` on `invoice-api` and redeploy it.
+6. Run the post-deployment checklist (section 5).
+
+The backend refuses to start in production without a real `JWT_SECRET`, `AI_SERVICE_KEY`, `MONGODB_URI` and
+Cloudinary storage, so a half-configured deploy fails loudly instead of losing documents.
 
 ## 1. MongoDB Atlas
 1. Create a project and a cluster; create a database user with a strong generated password.
@@ -59,7 +72,10 @@ TRUST_PROXY=true
 STORAGE_DRIVER=cloudinary
 CLOUDINARY_CLOUD_NAME=...   CLOUDINARY_API_KEY=...   CLOUDINARY_API_SECRET=...
 VECTOR_SEARCH_MODE=local     # switch to atlas after creating the index
-SMTP_HOST=... SMTP_PORT=587 SMTP_USER=... SMTP_PASS=... EMAIL_FROM="AI Invoice Intelligence <no-reply@your-domain>"
+AI_READS_PER_USER_PER_MINUTE=10   AI_READS_PER_BUSINESS_PER_DAY=50   AI_READS_PER_DAY_TOTAL=200   # see section 3b
+AI_WAKE_TIMEOUT_MS=90000     # how long to wait for a sleeping AI service
+# Optional email, see section 3a. Free plan: 2525 (not verified). Paid plan: 587.
+SMTP_HOST=... SMTP_PORT=2525 SMTP_USER=... SMTP_PASS=... EMAIL_FROM="AI Invoice Intelligence <no-reply@your-domain>"
 ENABLE_SCHEDULER=true
 ```
 `docs/openapi.yaml` must be present in the deployed tree for `/api/docs` (the Render root directory `backend`
@@ -71,8 +87,31 @@ Create the platform admin once from a Render shell: `ADMIN_EMAIL=... ADMIN_PASSW
 can be missed. Options: an always-on instance, or an external scheduler that wakes the service and calls
 `POST /api/admin/jobs/run` with an admin token (store that token as a secret in the scheduler).
 
-## 4. Frontend on Vercel (after it is built)
-Root directory `frontend`, build `npm run build`, output `dist`, environment `VITE_API_URL=https://<backend>.onrender.com/api`.
+### 3a. Email on Render
+Render blocks outgoing port 25 on every plan, and **465 and 587 on free web services**
+([Render: blocked ports](https://render.com/docs/outbound-connections)). Ordinary SMTP settings therefore time out on the
+free plan. Choices:
+
+| Choice | Notes |
+|---|---|
+| No email (leave `SMTP_HOST` blank) | The app works. The forgot-password page says that email is not set up, and team invite links are shown on screen to copy. **Nobody can reset a forgotten password**, so keep a second owner account |
+| Port 2525 on the free plan | `render.yaml` sets this. 2525 is not on Render's blocked list and some providers accept it ([Brevo](https://developers.brevo.com/docs/smtp-integration)). **Not verified**, and Render itself recommends a provider's web API instead, which this app does not support yet |
+| A paid Render plan | Use `SMTP_PORT=587` |
+
+### 3b. AI reading limits
+Every upload and every "Try reading again" counts as one read. When a limit is reached the file is still saved, and the
+user can type the details in. Counters are kept in MongoDB; days follow Indian time; 0 turns AI reading off. Set
+`AI_READS_PER_DAY_TOTAL` below your Gemini plan's daily limit, which Google shows per project in AI Studio. Assistant
+questions are **not** counted here; they have their own limit of 20 a minute per IP address.
+
+### 3c. Sleeping AI service
+A free service sleeps after 15 minutes without requests and takes about a minute to wake. Verifying a bill, editing a
+verified bill and asking the assistant wait up to `AI_WAKE_TIMEOUT_MS` for it. An upload is not repeated automatically,
+because each read may cost money: if it fails, use "Try reading again".
+
+## 4. Frontend on Vercel
+Root directory `frontend`, build `npm run build`, output `dist` (already in `frontend/vercel.json`), environment
+`VITE_API_BASE_URL=https://<backend>.onrender.com` (no `/api` suffix: the app adds it).
 Add the Vercel URL to `CORS_ORIGINS` and `FRONTEND_URL` on the backend.
 
 ## 5. Post-deployment checklist
@@ -81,7 +120,8 @@ Add the Vercel URL to `CORS_ORIGINS` and `FRONTEND_URL` on the backend.
 - [ ] `POST /v1/validate` on the AI service **without** the key → 401
 - [ ] Register, upload the synthetic `backend/tests/fixtures/sample-invoice.pdf`, verify, pay, ask the assistant
 - [ ] Document download works and the Cloudinary asset is not publicly reachable by URL
-- [ ] Password reset email arrives (if SMTP configured)
+- [ ] Password reset email arrives (if SMTP configured); otherwise the page says email is not set up
+- [ ] Leave the AI service idle for 20 minutes, then verify a bill: it waits, then the GST check runs
 - [ ] `/admin/health` shows the AI service reachable and the expected integrations
 - [ ] Repeat the integration check (`npm run test:integration`) pointing `AI_SERVICE_URL` at the deployed AI service
 - [ ] No secrets in build logs

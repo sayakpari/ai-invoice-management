@@ -3,8 +3,8 @@ import io
 import os
 
 import pytest
-from pydantic import ValidationError
 from PIL import Image, ImageDraw
+from pydantic import ValidationError
 
 # Isolate tests from any developer .env (no real keys, known internal key).
 os.environ.update({"GEMINI_API_KEY": "", "INTERNAL_API_KEY": "test-key", "ENVIRONMENT": "test", "TESSERACT_CMD": "definitely-not-installed-tesseract"})
@@ -28,8 +28,8 @@ class FakeLLM:
         self.calls: list[dict] = []
         self.embed_fn = lambda texts: [[1.0, 0.0, 0.0] for _ in texts]
 
-    def generate_json(self, *, contents, schema, system, model=None, temperature=0.0):
-        self.calls.append({"kind": "json", "contents": contents, "schema": schema, "system": system})
+    def generate_json(self, *, contents, schema, system, model=None, timeout_seconds=None):
+        self.calls.append({"kind": "json", "contents": contents, "schema": schema, "system": system, "timeout_seconds": timeout_seconds})
         item = self.json_payloads.pop(0)
         if isinstance(item, Exception):
             raise item
@@ -39,7 +39,7 @@ class FakeLLM:
             raise ProviderError("Model output did not match the expected schema") from e
         return LLMResult(parsed, {"inputTokens": 1000, "outputTokens": 200, "latencyMs": 5}, "fake-model")
 
-    def generate_text(self, *, contents, system, model=None, temperature=0.2):
+    def generate_text(self, *, contents, system, model=None):
         self.calls.append({"kind": "text", "contents": contents, "system": system})
         item = self.texts.pop(0)
         if isinstance(item, Exception):
@@ -49,6 +49,15 @@ class FakeLLM:
     def embed(self, texts, task_type):
         self.calls.append({"kind": "embed", "texts": texts, "task_type": task_type})
         return "fake-embedding", self.embed_fn(texts)
+
+
+@pytest.fixture(autouse=True)
+def no_real_gemini(monkeypatch):
+    """A test that tries to create the real Gemini client fails, even if a developer's key is present."""
+    def refuse(self, settings):
+        raise AssertionError("tests must never call Gemini")
+
+    monkeypatch.setattr("app.services.llm.GeminiLLM.__init__", refuse)
 
 
 @pytest.fixture

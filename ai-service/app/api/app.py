@@ -14,6 +14,10 @@ log = logging.getLogger("ai-service")
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    errors = settings.config_errors()
+    if errors:
+        # Fail at startup instead of serving an unprotected internal API.
+        raise RuntimeError("Refusing to start - invalid configuration: " + "; ".join(errors))
     app = FastAPI(
         title="AI Invoice Intelligence — AI service",
         version="1.0.0",
