@@ -72,7 +72,7 @@ TRUST_PROXY=true
 STORAGE_DRIVER=cloudinary
 CLOUDINARY_CLOUD_NAME=...   CLOUDINARY_API_KEY=...   CLOUDINARY_API_SECRET=...
 VECTOR_SEARCH_MODE=local     # switch to atlas after creating the index
-AI_READS_PER_USER_PER_MINUTE=10   AI_READS_PER_BUSINESS_PER_DAY=50   AI_READS_PER_DAY_TOTAL=200   # see section 3b
+AI_READS_PER_USER_PER_MINUTE=10   AI_READS_PER_BUSINESS_PER_DAY=50   AI_READS_PER_DAY_TOTAL=20   # see section 3b
 AI_WAKE_TIMEOUT_MS=90000     # how long to wait for a sleeping AI service
 # Optional email, see section 3a. Free plan: 2525 (not verified). Paid plan: 587.
 SMTP_HOST=... SMTP_PORT=2525 SMTP_USER=... SMTP_PASS=... EMAIL_FROM="AI Invoice Intelligence <no-reply@your-domain>"
@@ -101,7 +101,8 @@ free plan. Choices:
 ### 3b. AI reading limits
 Every upload and every "Try reading again" counts as one read. When a limit is reached the file is still saved, and the
 user can type the details in. Counters are kept in MongoDB; days follow Indian time; 0 turns AI reading off. Set
-`AI_READS_PER_DAY_TOTAL` below your Gemini plan's daily limit, which Google shows per project in AI Studio. Assistant
+`AI_READS_PER_DAY_TOTAL` well below your Gemini plan's daily limit, which Google shows per project in AI Studio
+(`render.yaml` starts at 20). When Google answers "503 busy", one read is tried up to 3 times. Assistant
 questions are **not** counted here; they have their own limit of 20 a minute per IP address.
 
 ### 3c. Sleeping AI service
