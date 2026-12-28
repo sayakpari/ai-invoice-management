@@ -4,25 +4,23 @@ GSTIN = 2-digit state code + 10-char PAN + entity number (1-9, A-Z) + 'Z' (defau
 The checksum is a base-36 Luhn-style mod check. Passing it proves the number is *well-formed*,
 NOT that it is registered or active — that requires the official GST portal API.
 """
+import json
 import re
+from pathlib import Path
 
 CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 GSTIN_RE = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z][A-Z0-9][0-9A-Z]$")
 GSTIN_SEARCH_RE = re.compile(r"\b[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z][A-Z0-9][0-9A-Z]\b")
 
-STATE_CODES = {
-    "01": "Jammu and Kashmir", "02": "Himachal Pradesh", "03": "Punjab", "04": "Chandigarh",
-    "05": "Uttarakhand", "06": "Haryana", "07": "Delhi", "08": "Rajasthan", "09": "Uttar Pradesh",
-    "10": "Bihar", "11": "Sikkim", "12": "Arunachal Pradesh", "13": "Nagaland", "14": "Manipur",
-    "15": "Mizoram", "16": "Tripura", "17": "Meghalaya", "18": "Assam", "19": "West Bengal",
-    "20": "Jharkhand", "21": "Odisha", "22": "Chhattisgarh", "23": "Madhya Pradesh", "24": "Gujarat",
-    "25": "Daman and Diu", "26": "Dadra and Nagar Haveli and Daman and Diu", "27": "Maharashtra",
-    "28": "Andhra Pradesh (old)", "29": "Karnataka", "30": "Goa", "31": "Lakshadweep", "32": "Kerala",
-    "33": "Tamil Nadu", "34": "Puducherry", "35": "Andaman and Nicobar Islands", "36": "Telangana",
-    "37": "Andhra Pradesh", "38": "Ladakh", "97": "Other Territory", "99": "Centre Jurisdiction",
+# Official list (e-invoice portal master codes); identical copies are used by the backend and the frontend.
+STATE_CODES: dict[str, str] = {
+    s["code"]: s["name"] for s in json.loads(Path(__file__).with_name("gst-state-codes.json").read_text(encoding="utf-8"))["states"]
 }
-_NAME_TO_CODE = {name.lower(): code for code, name in STATE_CODES.items() if code not in ("28", "25")}
-_NAME_TO_CODE.update({"j&k": "01", "orissa": "21", "pondicherry": "34", "new delhi": "07", "nct of delhi": "07"})
+# Place names -> code for new supplies: 25 merged into 26; "Other Countries" is listed twice (96 and 99).
+_NAME_TO_CODE = {name.lower(): code for code, name in STATE_CODES.items() if code not in ("25", "99")}
+_NAME_TO_CODE.update({
+    "daman and diu": "26", "j&k": "01", "orissa": "21", "pondicherry": "34", "new delhi": "07", "nct of delhi": "07",
+})
 
 
 def normalize(gstin: str | None) -> str | None:

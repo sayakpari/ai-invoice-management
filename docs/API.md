@@ -87,7 +87,7 @@ POST /api/auth/register
 {"name":"Asha Rao","email":"asha@example.com","password":"Secur3pass","businessName":"Rao Hardware","gstin":"27AAACS1234A1Z2"}
 → 201 {"token":"<JWT>","user":{...,"role":"owner"},"business":{"id":"...","name":"Rao Hardware","gstin":"27AAACS1234A1Z2"}}
 ```
-Passwords: 8–128 characters with a letter and a digit. GSTINs are checked for format **and checksum**.
+Passwords: 8–128 characters with a letter and a digit. GSTINs are checked for format, **state code and checksum**.
 `POST /auth/logout` revokes *all* of the user's tokens ("log out everywhere").
 
 ### 2. Upload → review → verify

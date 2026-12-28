@@ -25,6 +25,14 @@ describe('review form conversion', () => {
     expect(data.invoiceDate).toBeNull();
   });
 
+  test('a supplier GSTIN with an unknown state code can still be saved, so the GST check can flag it', () => {
+    const form = toForm(invoiceData());
+    form.vendor.gstin = '45aapfu0939f1zv';
+    const { data, errors } = fromForm(form);
+    expect(errors).toEqual({});
+    expect(data.vendor.gstin).toBe('45AAPFU0939F1ZV');
+  });
+
   test('bad input is reported per field and nothing is sent', () => {
     const form = toForm(invoiceData());
     form.vendor.gstin = '27ABC';

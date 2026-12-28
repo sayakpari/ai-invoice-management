@@ -3,6 +3,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,6 +35,12 @@ class Settings(BaseSettings):
 
     max_file_mb: float = 10.0
     max_pdf_pages: int = 10
+
+    @field_validator("gemini_input_price_per_m", "gemini_output_price_per_m", mode="before")
+    @classmethod
+    def _blank_price_is_unset(cls, v):
+        """.env.example leaves these blank (KEY=), which arrives as an empty string."""
+        return None if isinstance(v, str) and not v.strip() else v
 
     @property
     def llm_configured(self) -> bool:

@@ -3,9 +3,11 @@
  * and schemas.js → auth.register / auth.login). They give instant feedback; the backend still
  * validates everything and its messages are shown when it disagrees (e.g. GSTIN checksum).
  */
+import { normalizeGstin, gstinProblem } from '../utils/gstin';
+
+export { normalizeGstin };
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// Same structure as backend/src/utils/gstin.js (the checksum is left to the backend).
-const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z][A-Z0-9][0-9A-Z]$/;
 
 function checkEmail(email) {
   const v = email.trim();
@@ -61,10 +63,7 @@ export function validateRegister({ name, email, password, confirmPassword, busin
   else if (businessName.trim().length > 200) errors.businessName = 'Business name must be at most 200 characters';
 
   const g = normalizeGstin(gstin);
-  if (g && !GSTIN_RE.test(g)) errors.gstin = 'GSTIN must be 15 characters, e.g. 27AAPFU0939F1ZV';
+  const gstinError = g && gstinProblem(g);
+  if (gstinError) errors.gstin = gstinError;
   return errors;
-}
-
-export function normalizeGstin(v) {
-  return (v || '').toUpperCase().replace(/\s/g, '');
 }

@@ -35,7 +35,8 @@ async function call(path, { method = 'POST', json, form, timeoutMs = env.AI_SERV
     const detail = payload?.detail;
     const message = (typeof detail === 'string' && detail) || detail?.message || `AI service error (${res.status})`;
     const code = detail?.code || (res.status >= 500 ? 'AI_SERVICE_ERROR' : 'AI_REQUEST_REJECTED');
-    throw new AppError(res.status >= 500 ? 502 : 422, code, message);
+    // 400 = the user's own input was wrong (e.g. an impossible date in a question): pass it on as 400.
+    throw new AppError(res.status >= 500 ? 502 : res.status === 400 ? 400 : 422, code, message);
   }
   return payload;
 }

@@ -211,6 +211,15 @@ describe('registration', () => {
     expect(backend.calls('POST /auth/register')).toHaveLength(0);
   });
 
+  test('a GSTIN with a state code that does not exist is refused before sending', async () => {
+    const { user } = renderApp('/register');
+    await screen.findByRole('heading', { name: 'Create your business account' });
+    await fillRegister(user, { gstin: '45AAPFU0939F1ZV' });
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(screen.getByText('GSTIN state code 45 does not exist')).toBeInTheDocument();
+    expect(backend.calls('POST /auth/register')).toHaveLength(0);
+  });
+
   test('backend validation errors are shown under the matching field', async () => {
     backend.on('POST /auth/register', () => ({
       status: 400,

@@ -27,6 +27,13 @@ function parseDateOnly(value) {
   return d;
 }
 
+/** True only for a "YYYY-MM-DD" string that is a real calendar date (31 February is not). */
+function isRealDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
 function toDateOnlyString(d) {
   return d ? d.toISOString().slice(0, 10) : null;
 }
@@ -46,4 +53,4 @@ function toDisplayDate(d) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 
-module.exports = { todayIST, addDays, parseDateOnly, toDateOnlyString, startOfMonth, daysBetween, toDisplayDate };
+module.exports = { todayIST, addDays, parseDateOnly, isRealDate, toDateOnlyString, startOfMonth, daysBetween, toDisplayDate };

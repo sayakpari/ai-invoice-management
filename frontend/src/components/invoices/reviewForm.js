@@ -6,6 +6,7 @@
  * "YYYY-MM-DD") and reports problems per field path ("vendor.gstin", "items.0.unitPrice").
  */
 import { paiseToInput, parseRupees, isoToDisplay, parseDisplayDate } from '../../utils/format';
+import { normalizeGstin, hasGstinShape } from '../../utils/gstin';
 
 export const AMOUNT_FIELDS = [
   ['taxableValue', 'Taxable value'],
@@ -68,7 +69,6 @@ export function toForm(data = {}) {
 
 export const newItem = emptyItem;
 
-const GSTIN_SHAPE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z][A-Z0-9][0-9A-Z]$/;
 const textOrNull = (v) => (v.trim() ? v.trim() : null);
 
 function parseNumber(v, { min = 0, max = 1e9 } = {}) {
@@ -80,10 +80,11 @@ function parseNumber(v, { min = 0, max = 1e9 } = {}) {
   return { value: n };
 }
 
+/** Only the shape blocks saving: a supplier's document can carry a wrong GSTIN, which the GST check then flags. */
 function parseGstin(v) {
-  const g = v.toUpperCase().replace(/\s/g, '');
+  const g = normalizeGstin(v);
   if (!g) return { value: null };
-  if (!GSTIN_SHAPE.test(g)) return { error: 'GSTIN must be 15 characters, e.g. 27AAPFU0939F1ZV' };
+  if (!hasGstinShape(g)) return { error: 'GSTIN must be 15 characters, e.g. 27AAPFU0939F1ZV' };
   return { value: g };
 }
 

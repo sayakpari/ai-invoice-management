@@ -115,7 +115,7 @@ and only ever deletes the demo accounts' own data.
    invoice-wise sheet.
 3. **(0:40) Invoices:** filter **Payment = Overdue**; search "Pretend". Click **Export list to Excel**.
 4. **(0:55) Review:** open an invoice marked *Needs review*. The PDF is on the left and the fields on the right.
-   Change the total by ₹1: the totals check warns under the field. Put it back, then **Verify**.
+   Change the total by ₹2: the totals check warns under the field. Put it back, then **Verify**.
 5. **(1:15) Pay:** on the verified invoice click **Record a payment**, pay part of the balance, and see it as
    *Part paid*. **Vendors** now shows the new outstanding amount.
 6. **(1:35) Ask:** in **AI Assistant** click "Which invoices are overdue?" The answer has the exact ₹ figures and
@@ -127,9 +127,9 @@ key; Gemini with one).
 
 ## Testing and lint
 ```powershell
-cd backend;    npm run lint; npm test; npm run docs:check   # 127 tests; OpenAPI vs routes
-cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 104 tests ("python -m pytest": pytest.exe may be blocked on Windows)
-cd frontend;   npm run lint; npm test; npm run build        # 142 tests (Vitest + Testing Library)
+cd backend;    npm run lint; npm test; npm run docs:check   # 139 tests; OpenAPI vs routes
+cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 109 tests ("python -m pytest": pytest.exe may be blocked on Windows)
+cd frontend;   npm run lint; npm test; npm run build        # 146 tests (Vitest + Testing Library)
 ```
 Real backend ↔ AI service check (both running with the same key): `cd backend; npm run test:integration`.
 Extraction accuracy: `cd ai-service; uv run python -m evaluation.run_eval --engine gemini` (needs a key) or

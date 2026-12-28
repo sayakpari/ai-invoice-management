@@ -141,3 +141,30 @@ def test_discount_after_tax_is_explained_not_flagged_as_error():
 def test_disclaimer_never_claims_official_verification():
     res = validate_invoice(inv(), today="2026-12-10")
     assert "not verified against the GST portal" in res.disclaimer
+
+
+def test_hsn_sac_format_warns_without_blocking():
+    def check(code):
+        items = [LineItem(description="A", hsn_sac=code, quantity=1, unit_price=1_000_000, tax_rate=18, taxable_value=1_000_000)]
+        return validate_invoice(inv(items=items), today="2026-12-10")
+
+    for bad in ("ABC!", "721", "72141", "7214200", "721420901", "0014", "72A4", "७२१४"):
+        res = check(bad)
+        issue = next((i for i in res.issues if i.code == "INVALID_HSN_FORMAT"), None)
+        assert issue, bad
+        assert (issue.severity, issue.category, issue.field) == ("warning", "data_quality", "items.0.hsnSac")
+        assert res.status == "warnings"
+    for good in ("7214", "721420", "72142090", "996334", "0402", "8471.30", "8471 30 10"):
+        assert "INVALID_HSN_FORMAT" not in codes(check(good)), good
+    assert "INVALID_HSN_FORMAT" not in codes(check(None)) and "MISSING_HSN" in codes(check(None))
+
+
+def test_every_official_state_code_is_accepted_and_others_are_not():
+    def with_state(code):
+        return f"{code}AAPFU0939F1Z" + G.checksum_char(f"{code}AAPFU0939F1Z")
+
+    assert all(G.is_valid(with_state(code)) for code in G.STATE_CODES)
+    for code in ("00", "39", "45", "98"):
+        assert G.check(with_state(code)) == (False, f"unknown state code {code}")
+    assert G.state_code_from_place("Daman and Diu") == "26"
+    assert G.state_code_from_place("Andhra Pradesh") == "37"

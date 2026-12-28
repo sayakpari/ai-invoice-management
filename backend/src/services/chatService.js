@@ -21,7 +21,7 @@ const aiClient = require('./aiClient');
 const ragService = require('./ragService');
 const vendorService = require('./vendorService');
 const analytics = require('./analyticsService');
-const { todayIST, addDays, parseDateOnly, toDateOnlyString } = require('../utils/dates');
+const { todayIST, addDays, parseDateOnly, isRealDate, toDateOnlyString } = require('../utils/dates');
 const { formatINR } = require('../utils/money');
 const logger = require('../utils/logger');
 
@@ -30,7 +30,7 @@ const INTENTS = [
   'gst_summary', 'invoice_lookup', 'payments_summary', 'document_search', 'help', 'unsupported',
 ];
 
-const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish();
+const dateStr = z.string().refine(isRealDate).nullish();
 const planSchema = z.object({
   intent: z.enum(INTENTS),
   vendorName: z.string().max(120).nullish(),
