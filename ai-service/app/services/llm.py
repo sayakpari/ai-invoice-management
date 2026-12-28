@@ -3,6 +3,7 @@
 Everything provider-specific lives here, so another vision-capable provider can be swapped in by
 implementing the same three methods. Tests replace `get_llm()` with a fake.
 """
+import logging
 import math
 import time
 from typing import TypeVar
@@ -12,7 +13,13 @@ from pydantic import BaseModel, ValidationError
 from app.core.config import get_settings
 from app.core.errors import ProviderError, ProviderUnavailable
 
+logger = logging.getLogger(__name__)
+
 T = TypeVar("T", bound=BaseModel)
+
+# Google answers 503 when a model is overloaded, usually for a few seconds. Reading a document waits this long
+# before each new try. Other errors, such as 429 (limit reached), are never retried.
+BUSY_RETRY_DELAYS = (2.0, 6.0)
 
 
 class LLMResult:
@@ -44,21 +51,33 @@ class GeminiLLM:
 
         model = model or self.settings.gemini_model
         started = time.perf_counter()
-        try:
-            resp = self.client.models.generate_content(
-                model=model,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=system,
-                    response_mime_type="application/json",
-                    response_json_schema=schema.model_json_schema(),
-                    http_options=types.HttpOptions(timeout=int((timeout_seconds or self.settings.llm_timeout_seconds) * 1000)),
-                ),
-            )
-        except errors.APIError as e:
-            raise ProviderError(f"Gemini API error {getattr(e, 'code', '')}: {getattr(e, 'message', str(e))[:200]}") from e
-        except Exception as e:  # network/timeouts
-            raise ProviderError(f"Gemini request failed: {type(e).__name__}") from e
+        remaining = timeout_seconds or self.settings.llm_timeout_seconds  # shared by all tries
+        # The assistant passes its own short limit and has a rule-based fallback, so only documents are retried.
+        delays = list(BUSY_RETRY_DELAYS) if timeout_seconds is None else []
+        while True:
+            attempt_started = time.perf_counter()
+            try:
+                resp = self.client.models.generate_content(
+                    model=model,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system,
+                        response_mime_type="application/json",
+                        response_json_schema=schema.model_json_schema(),
+                        http_options=types.HttpOptions(timeout=int(remaining * 1000)),
+                    ),
+                )
+                break
+            except errors.APIError as e:
+                delay = delays.pop(0) if delays and getattr(e, "code", None) == 503 else None
+                if delay is not None:
+                    remaining -= time.perf_counter() - attempt_started + delay
+                if delay is None or remaining < 10:  # too little time left for a useful try
+                    raise ProviderError(f"Gemini API error {getattr(e, 'code', '')}: {getattr(e, 'message', str(e))[:200]}") from e
+                logger.info("Gemini is busy (503); trying again in %.0f s", delay)
+                time.sleep(delay)
+            except Exception as e:  # network/timeouts
+                raise ProviderError(f"Gemini request failed: {type(e).__name__}") from e
         text = resp.text or ""
         try:
             parsed = schema.model_validate_json(text)
