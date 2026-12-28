@@ -7,6 +7,7 @@ services:
     name: invoice-ai
     runtime: python
     plan: free
+    region: singapore # nearest to India; it cannot be changed after the service is created
     rootDir: ai-service
     buildCommand: pip install uv && uv sync --frozen --no-dev
     startCommand: uv run --no-dev uvicorn main:app --host 0.0.0.0 --port $PORT
@@ -27,6 +28,7 @@ services:
     name: invoice-api
     runtime: node
     plan: free
+    region: singapore # nearest to India; it cannot be changed after the service is created
     rootDir: backend
     buildCommand: npm ci --omit=dev
     startCommand: npm start
@@ -60,13 +62,15 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
-      # Limits on AI document reading. Keep the total below your Gemini plan's daily limit (shown in AI Studio).
+      # Limits on AI document reading. Keep the total well below your Gemini plan's daily limit (shown in AI Studio):
+      # one read can take up to 3 requests when Google is busy, and assistant questions use the same Gemini limit.
+      # 20 is a cautious start because the real limit is not known yet.
       - key: AI_READS_PER_USER_PER_MINUTE
         value: "10"
       - key: AI_READS_PER_BUSINESS_PER_DAY
         value: "50"
       - key: AI_READS_PER_DAY_TOTAL
-        value: "200"
+        value: "20"
       - key: VECTOR_SEARCH_MODE
         value: local
       - key: ENABLE_SCHEDULER

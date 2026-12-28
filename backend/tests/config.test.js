@@ -26,10 +26,14 @@ describe('AI reading limits', () => {
 
 describe('render.yaml', () => {
   const file = path.resolve(__dirname, '../../render.yaml');
-  const vars = Object.fromEntries(YAML.parse(fs.readFileSync(file, 'utf8')).services.find((s) => s.name === 'invoice-api').envVars.map((v) => [v.key, v.value]));
+  const { services } = YAML.parse(fs.readFileSync(file, 'utf8'));
+  const vars = Object.fromEntries(services.find((s) => s.name === 'invoice-api').envVars.map((v) => [v.key, v.value]));
   test('does not use an SMTP port that Render blocks on the free plan', () => {
     expect(vars.SMTP_PORT).toBeDefined(); // the app's own default, 587, is blocked
     expect(['25', '465', '587']).not.toContain(String(vars.SMTP_PORT));
+  });
+  test('both services use the free plan in Singapore', () => {
+    expect(services.map((s) => [s.name, s.plan, s.region])).toEqual([['invoice-ai', 'free', 'singapore'], ['invoice-api', 'free', 'singapore']]);
   });
   test('sets every AI reading limit', () => {
     for (const k of ['AI_READS_PER_USER_PER_MINUTE', 'AI_READS_PER_BUSINESS_PER_DAY', 'AI_READS_PER_DAY_TOTAL']) expect(Number(vars[k])).toBeGreaterThan(0);
