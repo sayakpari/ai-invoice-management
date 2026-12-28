@@ -101,6 +101,7 @@ describe('demo seed', () => {
     h.aiClient.validate.mockRejectedValue(Object.assign(new Error('connect ECONNREFUSED'), { status: 503 }));
     const summary = await seedDemo({ password: PW });
     expect(summary.validation).toEqual({ unavailable: 13 });
+    expect(summary.verified).toBeGreaterThan(0);
   });
 
   test('re-running needs --reset, which replaces only the demo data', async () => {

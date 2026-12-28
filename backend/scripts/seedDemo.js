@@ -188,7 +188,8 @@ async function createInvoices(owner, business, specs, today) {
       counts.rejected += 1;
       continue;
     }
-    await invoiceService.verify(user, inv._id, { acknowledgeDuplicate: true, acknowledgeValidation: true }, ctx);
+    // acknowledgeUnavailable: without the AI service the seed still works; it reports the unchecked invoices at the end.
+    await invoiceService.verify(user, inv._id, { acknowledgeDuplicate: true, acknowledgeValidation: true, acknowledgeUnavailable: true }, ctx);
     counts.verified += 1;
     if (spec.pay) {
       const amount = spec.pay === 'full' ? data.grandTotal : paise(spec.pay);
