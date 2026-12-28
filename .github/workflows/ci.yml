@@ -30,7 +30,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm test
+      - run: npm run test:ci # all tests, plus failed test names on the run page
       - name: API docs match the routes
         run: npm run docs:check
 
