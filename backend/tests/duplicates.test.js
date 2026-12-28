@@ -1,6 +1,7 @@
 'use strict';
 const h = require('./helpers');
 const { compare } = require('../src/services/duplicateService');
+const AppError = require('../src/utils/AppError');
 
 const { app, request, expect, describe, test, before, after, beforeEach } = h;
 
@@ -75,6 +76,18 @@ describe('duplicate detection in the workflow', () => {
     await h.createVerifiedInvoice(O.token);
     const other = await h.uploadInvoice(O.token, { invoice: h.sampleInvoice({ invoiceNumber: 'ST/2026/777', grandTotal: 4321000, invoiceDate: '2026-06-15' }) });
     expect(other.duplicateStatus).toBe('none');
+  });
+
+  test('the same file is flagged even when the AI could not read the second upload', async () => {
+    const buffer = h.PDF_BYTES;
+    const first = await h.uploadInvoice(O.token, { buffer });
+    h.aiClient.extract.mockRejectedValueOnce(new AppError(502, 'AI_SERVICE_ERROR', 'Gemini API error 503'));
+    const dup = await h.uploadInvoice(O.token, { buffer });
+    const detail = (await request(app).get(`/api/invoices/${dup.id}`).set(h.auth(O.token))).body;
+    expect(detail.status).toBe('failed');
+    expect(detail.duplicate.status).toBe('exact');
+    expect(detail.duplicate.candidates[0]).toMatchObject({ invoiceId: first.id });
+    expect(detail.duplicate.candidates[0].matchedFields).toContain('identicalFile');
   });
 
   test('duplicates are never matched across businesses', async () => {

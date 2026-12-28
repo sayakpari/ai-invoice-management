@@ -269,11 +269,16 @@ async function processInvoice(invoiceId) {
     }
     const message = err instanceof AppError ? err.message : 'Unexpected processing error';
     logger.warn('Invoice processing failed', { invoiceId: String(invoiceId), err: err.message });
+    // Even an unread document can be compared by its file, so the same file uploaded twice still gives a warning.
+    const duplicate = await duplicateService.findDuplicates(inv).catch(() => null);
     // Only the attempt that still owns the job may mark it failed.
     const res = await Invoice.updateOne(
       { _id: invoiceId, status: 'processing', 'extraction.attempts': attempt },
       {
-        $set: { status: 'failed', 'extraction.error': message, 'extraction.processedAt': new Date(), 'extraction.durationMs': Date.now() - startedAt.getTime() },
+        $set: {
+          status: 'failed', 'extraction.error': message, 'extraction.processedAt': new Date(), 'extraction.durationMs': Date.now() - startedAt.getTime(),
+          ...(duplicate && { duplicate }),
+        },
         $inc: { __v: 1 },
       },
     );
