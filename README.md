@@ -1,6 +1,6 @@
 # AI Invoice Management
 
-**Live app:** https://ai-invoice-management-six.vercel.app
+**Live app:** https://ai-invoice-management-six.vercel.app (click **Try the demo**: fictional data, no sign-up)
 
 A portfolio project for Indian small businesses: upload supplier invoices (PDF / JPG / PNG), let AI read them,
 check the GST arithmetic, review and verify, track payments and due dates, see GST by month, export to Excel,
@@ -162,7 +162,10 @@ GitHub Actions (`.github/workflows/ci.yml`) runs lint, tests and build for all t
 ## Deployment
 **Live:** https://ai-invoice-management-six.vercel.app (frontend on Vercel, `frontend/vercel.json`; backend and AI service on the Render free
 plan, `render.yaml`). Checked on 29 December 2026: the sign-in page loads, the backend reports its database connected, the
-AI service is up with a Gemini key and refuses requests without the internal key. Production uses MongoDB Atlas and Cloudinary private
+AI service is up with a Gemini key and refuses requests without the internal key. **Try the demo** signs in; the dashboard and
+invoice list show the demo data; changing its password, profile, business or team is refused.
+**Not working on the live site yet:** the AI Assistant (the backend's `AI_SERVICE_URL` does not reach the AI service) and opening
+a demo PDF (Cloudinary is not set up). Production uses MongoDB Atlas and Cloudinary private
 storage; the backend refuses to start with local file storage in production. Step by step:
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
@@ -173,7 +176,8 @@ storage; the backend refuses to start with local file storage in production. Ste
   retries safe (GET) requests for up to 90 seconds. Saves, payments and uploads are never retried automatically.
 
 ## Limitations
-- **Not verified on the live site:** uploads and stored documents (Cloudinary), and the daily reminder job.
+- **Live site:** the AI Assistant and opening demo PDFs do not work yet (see [Deployment](#deployment)). Uploads, AI reading and the
+  daily reminder job are not verified there.
 - **Not verified against real services:** Tesseract OCR, Atlas Vector Search,
   Cloudinary and SMTP email. The code paths are tested with fakes only. Gemini in the assistant was checked with three
   questions on demo data.

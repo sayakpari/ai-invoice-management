@@ -77,7 +77,8 @@ have worked. The block was not bypassed.
 | Input validation and error handling | Done | Tested live: clear 400, 401, 403 and 404 answers; 31 February is refused on screen and by the API | Nothing |
 | Tests | Done | 185 backend, 135 AI service and 158 frontend tests, run by GitHub Actions on every push | Nothing |
 | Documents | Done | README and `docs/` updated on 28 December. `PROGRESS.md` and `docs/DEVELOPMENT_LOG.md` are kept as history | Nothing |
-| Deployment | Live | Checked 29 December: the sign-in page and page refreshes work on Vercel, the backend reports its database connected, the AI service has a Gemini key and refuses requests without the internal key | Uploads and stored documents (Cloudinary), email and the daily reminder job are not checked on the live site |
+| Deployment | Live | Checked 29 December: the sign-in page and page refreshes work on Vercel, the backend reports its database connected, the AI service has a Gemini key and refuses requests without the internal key | **Not working:** AI Assistant (404, wrong `AI_SERVICE_URL` on the backend) and opening demo PDFs (Cloudinary not set up). Uploads, AI reading, email and the daily reminder job are not checked on the live site |
+| Demo login | Done | Checked live on 29 December: **Try the demo** signs in, dashboard and 11 invoices shown; 8 attempts to change or delete the password, profile, account, business or team refused (403); deleting an invoice refused; the public password does not open the demo owner; one visitor signing out leaves others signed in. Daily limits: tested on GitHub Actions only | Visitors share one account, so they see each other's changes. Run the seed again to clean up |
 
 Not tested with real services: email, Cloudinary and Atlas vector search need accounts.
 
@@ -163,7 +164,7 @@ limit was reached.
 ### Later
 6. Add-vendor form and admin screens.
 7. GSTR-style reports for purchases, if wanted.
-8. Test email and file storage on the live site.
+8. On the live site: fix `AI_SERVICE_URL`, set up Cloudinary and seed the demo again, then test the assistant, uploads and email.
 
 ## Secrets check
 
