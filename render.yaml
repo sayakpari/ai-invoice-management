@@ -1,5 +1,5 @@
 # Render Blueprint for the backend API and the AI service (frontend goes to Vercel: frontend/vercel.json).
-# NOT VERIFIED: written from the code's configuration, never deployed. Read docs/DEPLOYMENT.md first.
+# Read docs/DEPLOYMENT.md first.
 # plan: free is set on purpose so nothing is billed by accident; change it only after deciding to pay.
 # Variables marked sync: false are asked for when the Blueprint is created; never commit their values.
 services:
@@ -71,6 +71,11 @@ services:
         value: "50"
       - key: AI_READS_PER_DAY_TOTAL
         value: "20"
+      # Demo accounts (their password is public) share these smaller daily limits, so visitors cannot use up the rest.
+      - key: AI_READS_DEMO_PER_DAY
+        value: "5"
+      - key: AI_CHATS_DEMO_PER_DAY
+        value: "40"
       - key: VECTOR_SEARCH_MODE
         value: local
       - key: ENABLE_SCHEDULER

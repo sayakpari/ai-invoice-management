@@ -41,6 +41,9 @@ const schema = z.object({
   AI_READS_PER_USER_PER_MINUTE: limitOf(10),
   AI_READS_PER_BUSINESS_PER_DAY: limitOf(50),
   AI_READS_PER_DAY_TOTAL: limitOf(200),
+  // All demo accounts together (their password is public), so visitors cannot use up the Gemini quota.
+  AI_READS_DEMO_PER_DAY: limitOf(5),
+  AI_CHATS_DEMO_PER_DAY: limitOf(40),
   // An invoice still "processing" after this long is treated as abandoned (e.g. the server restarted mid-job).
   PROCESSING_STALE_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
 
@@ -59,7 +62,7 @@ const schema = z.object({
   SMTP_SECURE: bool(false),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
-  EMAIL_FROM: z.string().default('AI Invoice Intelligence <no-reply@example.com>'),
+  EMAIL_FROM: z.string().default('AI Invoice Management <no-reply@example.com>'),
 
   ENABLE_SCHEDULER: bool(true),
   REMINDER_CRON: z.string().default('0 9 * * *'), // 09:00 every day (Asia/Kolkata)

@@ -19,7 +19,7 @@ def create_app() -> FastAPI:
         # Fail at startup instead of serving an unprotected internal API.
         raise RuntimeError("Refusing to start - invalid configuration: " + "; ".join(errors))
     app = FastAPI(
-        title="AI Invoice Intelligence — AI service",
+        title="AI Invoice Management — AI service",
         version="1.0.0",
         # Interactive docs only outside production (this is an internal service).
         docs_url=None if settings.is_production else "/docs",

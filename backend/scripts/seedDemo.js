@@ -15,8 +15,12 @@
  *  - refuses NODE_ENV=production, and any MongoDB that is not on this machine unless --allow-remote is given;
  *  - refuses cloud file storage unless --allow-remote (it would upload the demo PDFs);
  *  - only ever deletes data belonging to the demo accounts (emails ending in @demo.invalid).
- * The password comes from DEMO_PASSWORD and is never printed or stored in the repo.
+ * The password comes from DEMO_PASSWORD and is never printed.
+ *
+ * With --allow-remote the DEMO_PASSWORD is only for the accountant, because the live sign-in page publishes it. The two
+ * demo owners can delete things, so they get DEMO_OWNER_PASSWORD, or a random password nobody knows if it is not set.
  */
+const crypto = require('crypto');
 const env = require('../src/config/env');
 const { Business, User, Invoice, Vendor, Payment, Notification, ActivityLog, Conversation, ChatMessage, InvoiceChunk } = require('../src/models');
 const authService = require('../src/services/authService');
@@ -26,9 +30,9 @@ const teamService = require('../src/services/teamService');
 const storage = require('../src/services/storageService');
 const reminderJob = require('../src/jobs/reminderJob');
 const { todayIST, addDays, toDateOnlyString, toDisplayDate } = require('../src/utils/dates');
+const { DEMO_DOMAIN } = require('../src/utils/demo');
 const { simplePdf } = require('./lib/simplePdf');
 
-const DEMO_DOMAIN = '@demo.invalid'; // .invalid is reserved: these addresses can never receive email
 const DEMO = {
   owner: { name: 'Kavya Demo', email: `owner${DEMO_DOMAIN}` },
   accountant: { name: 'Arjun Demo', email: `accountant${DEMO_DOMAIN}` },
@@ -145,6 +149,13 @@ function checkPassword(pw) {
   return null;
 }
 
+/** Password for the two demo owners: never the published one on a remote database. */
+function ownerPasswordFor({ password, ownerPassword, allowRemote }) {
+  if (!allowRemote) return ownerPassword || password;
+  if (ownerPassword && ownerPassword === password) throw new Error('DEMO_OWNER_PASSWORD must differ from DEMO_PASSWORD, which is public on the live site.');
+  return ownerPassword || `${crypto.randomBytes(24).toString('hex')}aA1`;
+}
+
 /** Delete ONLY the demo accounts' businesses and everything scoped to them. */
 async function removeDemo() {
   const users = await User.find({ email: { $regex: `${DEMO_DOMAIN.replace('.', '\\.')}$` } }).select('businessId').lean();
@@ -202,36 +213,38 @@ async function createInvoices(owner, business, specs, today) {
 }
 
 /** Create the demo. Assumes mongoose is connected. Returns a summary (no secrets). */
-async function seedDemo({ password, reset = false, now = new Date() }) {
-  const pwProblem = checkPassword(password);
+async function seedDemo({ password, ownerPassword = password, reset = false, now = new Date() }) {
+  const pwProblem = checkPassword(password) || checkPassword(ownerPassword);
   if (pwProblem) throw new Error(pwProblem);
   const existing = await User.exists({ email: DEMO.owner.email });
   if (existing && !reset) throw new Error('Demo data already exists. Run again with --reset to replace it.');
   if (reset) await removeDemo();
 
   const today = todayIST(now);
-  const one = await authService.register({ name: DEMO.owner.name, email: DEMO.owner.email, password, businessName: BUSINESS_1.name, gstin: BUSINESS_1.gstin }, {});
-  const two = await authService.register({ name: DEMO.other.name, email: DEMO.other.email, password, businessName: BUSINESS_2.name, gstin: BUSINESS_2.gstin }, {});
+  const one = await authService.register({ name: DEMO.owner.name, email: DEMO.owner.email, password: ownerPassword, businessName: BUSINESS_1.name, gstin: BUSINESS_1.gstin }, {});
+  const two = await authService.register({ name: DEMO.other.name, email: DEMO.other.email, password: ownerPassword, businessName: BUSINESS_2.name, gstin: BUSINESS_2.gstin }, {});
   const b1 = await Business.findById(one.business.id);
   const b2 = await Business.findById(two.business.id);
   const owner1 = await User.findById(one.user.id);
   const owner2 = await User.findById(two.user.id);
 
-  // Accountant in business 1 (same password). Invite creates the account; the password is then set directly.
+  // Accountant in business 1. Invite creates the account; the password is then set directly.
   const ownerCtx = { user: { id: String(owner1._id), businessId: b1._id, role: 'owner' }, businessName: b1.name };
   const invited = await teamService.invite(b1._id, { name: DEMO.accountant.name, email: DEMO.accountant.email, role: 'accountant' }, ownerCtx);
   await User.updateOne({ _id: invited.user.id }, { $set: { passwordHash: await authService.hashPassword(password) } });
 
   const c1 = await createInvoices(owner1, b1, INVOICES_1, today);
   const c2 = await createInvoices(owner2, b2, INVOICES_2, today);
-  const reminders = await reminderJob.run(now);
+  // Only the two demo businesses: never create reminders for anyone else's data.
+  const demoIds = [b1._id, b2._id];
+  const reminders = { reminders: await reminderJob.createReminders(now, demoIds), gstReminders: await reminderJob.createGstFilingReminders(now, demoIds) };
 
   return {
     businesses: [{ name: b1.name, ...c1 }, { name: b2.name, ...c2 }],
     logins: [DEMO.owner.email, DEMO.accountant.email, DEMO.other.email],
     vendors: await Vendor.countDocuments({ businessId: { $in: [b1._id, b2._id] } }),
     notifications: await Notification.countDocuments({ businessId: { $in: [b1._id, b2._id] } }),
-    reminderRun: reminders ? Object.keys(reminders) : [],
+    reminderRun: Object.keys(reminders),
     validation: [c1, c2].reduce((acc, c) => { for (const [k, n] of Object.entries(c.validation)) acc[k] = (acc[k] || 0) + n; return acc; }, {}),
   };
 }
@@ -249,7 +262,8 @@ async function main(argv = process.argv.slice(2)) {
   const { connectDB, disconnectDB } = require('../src/config/db');
   await connectDB(env.MONGODB_URI);
   try {
-    const summary = await seedDemo({ password: process.env.DEMO_PASSWORD, reset: argv.includes('--reset') });
+    const ownerPassword = ownerPasswordFor({ password: process.env.DEMO_PASSWORD, ownerPassword: process.env.DEMO_OWNER_PASSWORD, allowRemote });
+    const summary = await seedDemo({ password: process.env.DEMO_PASSWORD, ownerPassword, reset: argv.includes('--reset') });
     console.log('Demo data created (fictional companies only):');
     for (const b of summary.businesses) console.log(`  ${b.name}: ${b.verified} verified, ${b.review} awaiting review, ${b.rejected} rejected, ${b.payments} payments`);
     console.log(`  ${summary.vendors} vendors, ${summary.notifications} notifications`);
@@ -257,7 +271,12 @@ async function main(argv = process.argv.slice(2)) {
     if (summary.validation.unavailable) {
       console.log(`  WARNING: ${summary.validation.unavailable} invoices could not be checked because the AI service at ${env.AI_SERVICE_URL} did not answer. Start it and run again with --reset.`);
     }
-    console.log(`Sign in with ${summary.logins.join(', ')} and the DEMO_PASSWORD you chose.`);
+    if (allowRemote) {
+      console.log(`Sign in with ${DEMO.accountant.email} and the DEMO_PASSWORD you chose.`);
+      console.log(`The demo owners have ${process.env.DEMO_OWNER_PASSWORD ? 'your DEMO_OWNER_PASSWORD' : 'a random password nobody knows (set DEMO_OWNER_PASSWORD to choose one)'}.`);
+    } else {
+      console.log(`Sign in with ${summary.logins.join(', ')} and the DEMO_PASSWORD you chose.`);
+    }
   } finally {
     await disconnectDB();
   }
@@ -270,4 +289,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { seedDemo, removeDemo, checkTarget, checkPassword, buildInvoice, DEMO, INVOICES_1, INVOICES_2 };
+module.exports = { seedDemo, removeDemo, checkTarget, checkPassword, ownerPasswordFor, buildInvoice, DEMO, INVOICES_1, INVOICES_2 };

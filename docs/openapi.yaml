@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: AI Invoice Intelligence API
+  title: AI Invoice Management API
   version: 1.0.0
   summary: REST API of the Node.js backend (the Python AI service is internal and not exposed to browsers).
   description: |

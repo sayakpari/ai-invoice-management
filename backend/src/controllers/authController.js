@@ -9,7 +9,7 @@ module.exports = {
   me: async (req, res) => res.json(await authService.me(req.user.id)),
   // Stateless JWT: client discards its token. This endpoint additionally revokes every
   // session of the user server-side (tokenVersion bump) — "log out everywhere".
-  logout: async (req, res) => res.json(await authService.logoutAll(req.user.id)),
+  logout: async (req, res) => res.json(await authService.logoutAll(req.user.id, req.user.email)),
   forgotPassword: async (req, res) => res.json(await authService.forgotPassword(req.valid.body)),
   resetPassword: async (req, res) => res.json(await authService.resetPassword(req.valid.body)),
   changePassword: async (req, res) => res.json(await authService.changePassword(req.user.id, req.valid.body)),

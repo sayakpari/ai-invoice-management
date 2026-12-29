@@ -3,6 +3,7 @@ const express = require('express');
 const validate = require('../middleware/validate');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission: can, requireBusiness } = require('../middleware/permissions');
+const { blockDemo } = require('../middleware/demo');
 const { authLimiter, aiLimiter } = require('../middleware/security');
 const { invoiceUpload } = require('../middleware/upload');
 const { idParams } = require('../validators/common');
@@ -26,9 +27,9 @@ router.use(authenticate);
 
 router.get('/auth/me', auth.me);
 router.post('/auth/logout', auth.logout);
-router.post('/auth/change-password', validate({ body: S.auth.changePassword }), auth.changePassword);
-router.put('/auth/profile', validate({ body: S.team.profile }), auth.updateProfile);
-router.delete('/auth/account', validate({ body: S.team.deleteSelf }), auth.deleteSelf);
+router.post('/auth/change-password', blockDemo, validate({ body: S.auth.changePassword }), auth.changePassword);
+router.put('/auth/profile', blockDemo, validate({ body: S.team.profile }), auth.updateProfile);
+router.delete('/auth/account', blockDemo, validate({ body: S.team.deleteSelf }), auth.deleteSelf);
 
 // ---------------------------------------------------------------- platform admin
 const adminRouter = express.Router();
@@ -45,13 +46,13 @@ const b = express.Router();
 b.use(requireBusiness);
 
 b.get('/business/profile', can('business:read'), business.getProfile);
-b.put('/business/profile', can('business:update'), validate({ body: S.business.update }), business.updateProfile);
-b.delete('/business', can('business:delete'), validate({ body: S.business.deleteAccount }), business.deleteBusiness);
+b.put('/business/profile', blockDemo, can('business:update'), validate({ body: S.business.update }), business.updateProfile);
+b.delete('/business', blockDemo, can('business:delete'), validate({ body: S.business.deleteAccount }), business.deleteBusiness);
 b.get('/business/activity', can('activity:read'), business.activity);
 b.get('/business/team', can('team:read'), business.listTeam);
-b.post('/business/team', can('team:manage'), validate({ body: S.team.invite }), business.invite);
-b.patch('/business/team/:id', can('team:manage'), id, validate({ body: S.team.update }), business.updateMember);
-b.delete('/business/team/:id', can('team:manage'), id, business.removeMember);
+b.post('/business/team', blockDemo, can('team:manage'), validate({ body: S.team.invite }), business.invite);
+b.patch('/business/team/:id', blockDemo, can('team:manage'), id, validate({ body: S.team.update }), business.updateMember);
+b.delete('/business/team/:id', blockDemo, can('team:manage'), id, business.removeMember);
 
 b.post('/invoices/upload', can('invoice:upload'), invoiceUpload, invoices.upload);
 b.get('/invoices', can('invoice:read'), validate({ query: S.invoice.list }), invoices.list);

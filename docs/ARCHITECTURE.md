@@ -1,6 +1,6 @@
 # Architecture
 
-Describes the code as it exists on 2026-12-28. All three parts are built; nothing is deployed.
+Describes the code as it exists on 2026-12-28. All three parts are built and deployed (see DEPLOYMENT.md).
 
 ## 1. System overview
 ```

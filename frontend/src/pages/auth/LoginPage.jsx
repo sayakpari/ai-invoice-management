@@ -9,6 +9,7 @@ import Spinner from '../../components/ui/Spinner';
 import { useAuth } from '../../auth/useAuth';
 import { validateLogin } from '../../auth/validation';
 import { fieldErrorsFrom } from '../../api/client';
+import { DEMO_LOGIN, DEMO_NOTE } from '../../config/demo';
 
 /**
  * POST /api/auth/login with {email, password}.
@@ -22,6 +23,7 @@ export default function LoginPage() {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [startingDemo, setStartingDemo] = useState(false);
 
   // Focus the first invalid field AFTER React has re-rendered (inputs are re-enabled by then).
   const focusTarget = useRef(null);
@@ -55,6 +57,20 @@ export default function LoginPage() {
       setFormError(apiError.message);
       setSubmitting(false);
       focusTarget.current = apiError.status === 401 ? 'password' : null;
+    }
+  }
+
+  async function tryDemo() {
+    setFormError(null);
+    setErrors({});
+    setSubmitting(true);
+    setStartingDemo(true);
+    try {
+      await login(DEMO_LOGIN);
+    } catch (apiError) {
+      setFormError(apiError.status === 401 ? 'The demo is not available right now.' : apiError.message);
+      setSubmitting(false);
+      setStartingDemo(false);
     }
   }
 
@@ -96,9 +112,17 @@ export default function LoginPage() {
           <Link to="/forgot-password" className="text-sm font-medium text-brand-700 hover:underline">Forgot password?</Link>
         </div>
         <Button type="submit" className="w-full justify-center" disabled={submitting}>
-          {submitting ? <><Spinner /> Signing in…</> : 'Sign in'}
+          {submitting && !startingDemo ? <><Spinner /> Signing in…</> : 'Sign in'}
         </Button>
       </form>
+      {DEMO_LOGIN.password && (
+        <div className="mt-6 border-t border-slate-200 pt-6">
+          <Button variant="secondary" className="w-full justify-center" onClick={tryDemo} disabled={submitting} aria-describedby="demo-note">
+            {startingDemo ? <><Spinner /> Opening the demo…</> : 'Try the demo'}
+          </Button>
+          <p id="demo-note" className="mt-2 text-center text-xs text-slate-500">{DEMO_NOTE}</p>
+        </div>
+      )}
     </AuthLayout>
   );
 }
