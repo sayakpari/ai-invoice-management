@@ -50,11 +50,12 @@ async function emailRecipients(businessId) {
   return users.map((u) => u.email);
 }
 
-/** Create due reminders for every business. Returns counts (useful for the admin trigger + tests). */
-async function createReminders(now = new Date()) {
+/** Create due reminders for every business, or only for `businessIds`. Returns counts (useful for the admin trigger + tests). */
+async function createReminders(now = new Date(), businessIds = null) {
   const today = todayIST(now);
   const horizon = new Date(today.getTime() + 3 * 86400000);
   const cursor = Invoice.find({
+    ...(businessIds ? { businessId: { $in: businessIds } } : {}),
     status: 'verified',
     paymentStatus: { $ne: 'paid' },
     'data.dueDate': { $lte: horizon },
@@ -99,11 +100,11 @@ const monthName = (period) => new Date(`${period}-01T00:00:00Z`).toLocaleString(
  * (and email, if the business and user opted in) when a return is due within remindDaysBefore days.
  * One reminder per (return, tax period, due date) thanks to the dedupeKey.
  */
-async function createGstFilingReminders(now = new Date()) {
+async function createGstFilingReminders(now = new Date(), businessIds = null) {
   const today = todayIST(now);
   let created = 0;
   let skipped = 0;
-  const cursor = Business.find({ gstin: { $exists: true, $nin: [null, ''] }, 'settings.gstFiling.enabled': { $ne: false } })
+  const cursor = Business.find({ ...(businessIds ? { _id: { $in: businessIds } } : {}), gstin: { $exists: true, $nin: [null, ''] }, 'settings.gstFiling.enabled': { $ne: false } })
     .select('gstin settings').lean().cursor();
   for await (const business of cursor) {
     const due = gstFiling.upcoming(gstFiling.settingsFor(business), today).filter((i) => i.remind);
@@ -149,7 +150,7 @@ async function processEmailQueue(now = new Date()) {
       const result = await emailService.send({
         to: claimed.email.recipients.join(','),
         subject: `[${claimed.type === 'gst_filing_due' ? 'GST filing reminder' : 'Payment reminder'}] ${claimed.title}`,
-        text: `${claimed.message}\n\nThis reminder was sent because email reminders are enabled for your business in AI Invoice Intelligence settings.`,
+        text: `${claimed.message}\n\nThis reminder was sent because email reminders are enabled for your business in AI Invoice Management settings.`,
       });
       if (result.delivered) {
         claimed.email.status = 'sent';

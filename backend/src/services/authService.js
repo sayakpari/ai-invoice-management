@@ -9,6 +9,7 @@ const env = require('../config/env');
 const emailService = require('./emailService');
 const activity = require('./activityService');
 const { normalizeGstin } = require('../utils/gstin');
+const { isDemoEmail } = require('../utils/demo');
 const logger = require('../utils/logger');
 
 const BCRYPT_ROUNDS = env.isTest ? 4 : 12;
@@ -90,6 +91,7 @@ async function me(userId) {
 async function forgotPassword({ email }) {
   const reply = env.emailConfigured ? { sent: true } : { sent: false, reason: 'EMAIL_NOT_CONFIGURED' };
   if (!env.emailConfigured && env.isProd) return reply;
+  if (isDemoEmail(email)) return reply; // shared account: its password never changes
   const user = await User.findOne({ email, isActive: true });
   if (!user) return reply;
   const token = crypto.randomBytes(32).toString('hex');
@@ -98,7 +100,7 @@ async function forgotPassword({ email }) {
   const link = `${env.FRONTEND_URL}/reset-password?token=${token}&email=${encodeURIComponent(email)}`;
   emailService.send({
     to: email,
-    subject: 'Reset your AI Invoice Intelligence password',
+    subject: 'Reset your AI Invoice Management password',
     text: `A password reset was requested for your account. Use this link within 1 hour:\n\n${link}\n\nIf you did not request this, you can ignore this email.`,
   }).catch((err) => logger.error('Password reset email could not be sent', { err: err.message }));
   if (!env.emailConfigured) {
@@ -110,7 +112,8 @@ async function forgotPassword({ email }) {
 
 async function resetPassword({ email, token, password }) {
   const user = await User.findOne({ email }).select('+passwordReset.tokenHash +passwordReset.expiresAt');
-  const valid = user?.passwordReset?.tokenHash
+  const valid = !isDemoEmail(email)
+    && user?.passwordReset?.tokenHash
     && user.passwordReset.expiresAt > new Date()
     && crypto.timingSafeEqual(Buffer.from(user.passwordReset.tokenHash), Buffer.from(sha256(token)));
   if (!valid) throw AppError.badRequest('Reset link is invalid or has expired');
@@ -135,7 +138,9 @@ async function changePassword(userId, { currentPassword, newPassword }) {
 }
 
 /** Server-side logout: bumps tokenVersion so every issued JWT for this user stops working. */
-async function logoutAll(userId) {
+async function logoutAll(userId, email) {
+  // A demo account is shared: ending every session would sign out all the other visitors. The browser drops its token.
+  if (isDemoEmail(email)) return { loggedOut: true };
   await User.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
   return { loggedOut: true };
 }

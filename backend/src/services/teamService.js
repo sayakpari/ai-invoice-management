@@ -33,7 +33,7 @@ async function invite(businessId, { name, email, role }, ctx) {
   const inviteUrl = `${env.FRONTEND_URL}/reset-password?token=${token}&email=${encodeURIComponent(email)}&invite=1`;
   const mail = await emailService.send({
     to: email,
-    subject: `You've been invited to ${ctx?.businessName || 'a business'} on AI Invoice Intelligence`,
+    subject: `You've been invited to ${ctx?.businessName || 'a business'} on AI Invoice Management`,
     text: `${ctx?.user?.name || 'Your colleague'} invited you as ${role}. Set your password within 72 hours:\n\n${inviteUrl}`,
   });
   await activity.log(ctx, 'team.invited', { entityType: 'User', entityId: user._id, summary: `${email} invited as ${role}` });

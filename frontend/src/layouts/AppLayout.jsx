@@ -3,6 +3,9 @@ import { Outlet } from 'react-router';
 import Sidebar from '../components/layout/Sidebar';
 import Topbar from '../components/layout/Topbar';
 import MobileNav from '../components/layout/MobileNav';
+import Alert from '../components/ui/Alert';
+import { useAuth } from '../auth/useAuth';
+import { DEMO_NOTE, isDemoUser } from '../config/demo';
 
 /**
  * The frame around every signed-in page: sidebar + top bar + page content.
@@ -14,6 +17,7 @@ import MobileNav from '../components/layout/MobileNav';
  * menu and MobileNav shows/closes it ("lifting state up" to the closest common parent).
  */
 export default function AppLayout() {
+  const { user } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
 
@@ -32,6 +36,7 @@ export default function AppLayout() {
         {/* tabIndex -1: lets the "Skip to content" link move keyboard focus here (not a Tab stop itself). */}
         <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8">
           <div className="mx-auto max-w-7xl">
+            {isDemoUser(user) && <div className="mb-6"><Alert type="info">{DEMO_NOTE}</Alert></div>}
             <Outlet />
           </div>
         </main>

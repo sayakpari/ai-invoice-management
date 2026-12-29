@@ -1,7 +1,8 @@
 # Security
 
-Scope: the backend API, the AI service and the frontend as built on 2026-12-28. Nothing is deployed, so hosting
-controls are not verified. For token storage in the browser see [AUTHENTICATION.md](AUTHENTICATION.md).
+Scope: the backend API, the AI service and the frontend as built on 2026-12-28. The app is deployed on Vercel and
+Render; hosting controls have not been reviewed. Demo accounts (`@demo.invalid`) have a public password: `middleware/demo.js` stops changes to
+their password, profile, business and team, and `aiLimitService.js` gives them small daily limits. For token storage in the browser see [AUTHENTICATION.md](AUTHENTICATION.md).
 
 ## 1. Assets and threats
 | Asset | Main threats |

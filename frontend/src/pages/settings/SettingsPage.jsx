@@ -17,6 +17,7 @@ import {
 import { toApiError, fieldErrorsFrom } from '../../api/client';
 import { useApiData } from '../../hooks/useApiData';
 import { useAuth } from '../../auth/useAuth';
+import { isDemoUser } from '../../config/demo';
 import { validateReset, normalizeGstin } from '../../auth/validation';
 import { formatDateTime } from '../../utils/format';
 
@@ -66,7 +67,8 @@ export default function SettingsPage() {
   const { user } = useAuth();
   const location = useLocation();
   const business = useApiData((signal) => getBusiness({ signal }), []);
-  const isOwner = user?.role === 'owner';
+  const isDemo = isDemoUser(user); // shared account: the backend refuses these changes too
+  const isOwner = user?.role === 'owner' && !isDemo;
 
   useEffect(() => {
     if (business.data && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView?.({ block: 'start' });
@@ -75,7 +77,8 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Settings" description="Business profile, GST filing reminders, your account and your team." />
-      {!isOwner && <Alert type="info">You are signed in as an accountant. Business settings and the team can only be changed by an owner.</Alert>}
+      {isDemo && <Alert type="info">This is a shared demo account, so its settings, password and team cannot be changed.</Alert>}
+      {!isOwner && !isDemo && <Alert type="info">You are signed in as an accountant. Business settings and the team can only be changed by an owner.</Alert>}
       {business.loading && !business.data && <Loading label="Loading settings…" />}
       {business.error && !business.data && <LoadError error={business.error} onRetry={business.reload} title="Could not load settings" />}
       {business.data && (
@@ -85,8 +88,8 @@ export default function SettingsPage() {
           <RemindersSection profile={business.data} canEdit={isOwner} onSaved={business.setData} />
         </>
       )}
-      <AccountSection />
-      <PasswordSection />
+      {!isDemo && <AccountSection />}
+      {!isDemo && <PasswordSection />}
       <TeamSection canManage={isOwner} />
     </div>
   );

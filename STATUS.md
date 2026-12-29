@@ -1,6 +1,8 @@
 # Project status audit
 
-Date: 2026-12-28. Branch `feature/complete-app`. First audited at commit `93be901`, then updated after the fixes below.
+**Live app:** https://ai-invoice-management-six.vercel.app
+
+Updated 2026-12-29 for the deployment and the demo login. Audit date: 2026-12-28. Branch `feature/complete-app`. First audited at commit `93be901`, then updated after the fixes below.
 
 **Decision (2026-12-28): this app is for supplier bills only.** Sales invoices, customers, a product catalogue and PDF
 export are out of scope.
@@ -11,12 +13,13 @@ export are out of scope.
   a real browser (Microsoft Edge), with real data in Atlas.
 - Every step of the README demo works, after the fixes listed below.
 - One business cannot see or change another business's bills, on screen or by calling the API directly.
-- **Every automated test passes on GitHub Actions (Linux)**, including the 127 backend tests that need a database and
+- **Every automated test passes on GitHub Actions (Linux)**, including the backend tests that need a database and
   cannot run on this computer. They are never run against Atlas.
 - **Gemini works in the assistant.** Three questions on demo data were answered correctly, after three fixes (below).
 - **Gemini reads photos and scans.** On 5 made-up bills uploaded in the browser it read all 246 printed values correctly.
   These were computer-made pictures, so accuracy on real bills is still unknown.
-- Not tested: Atlas vector search, email, cloud file storage, and any deployment.
+- **The app is deployed** (frontend on Vercel, backend and AI service on Render). See the Deployment row for what was checked.
+- Not tested: Atlas vector search, email and cloud file storage.
 
 ## What was run
 
@@ -24,13 +27,13 @@ export are out of scope.
 |---|---|
 | Install: backend, frontend, AI service | OK |
 | Backend lint | Passed |
-| Backend tests | **All pass on GitHub Actions** (172 tests; the job fails if any test fails or is cancelled). On this computer 45 run; Windows blocks the temporary database for the other 127 |
+| Backend tests | 185 tests. On this computer the 49 that need no database pass; Windows blocks the temporary database for the other 136, which run on GitHub Actions (the job fails if any test fails or is cancelled) |
 | GitHub Actions | First run ever, 28 December: backend, AI service and frontend jobs all passed |
 | Backend API docs check | Passed, 52 of 52 routes match |
-| AI service lint and tests | Passed, 130 of 130. None of them can call Gemini |
+| AI service lint and tests | Passed, 135 of 135. None of them can call Gemini |
 | Frontend lint | 0 errors, 15 warnings |
-| Frontend tests | Passed, 153 of 153 (they use a fake backend) |
-| Frontend build | OK. Warning: the main file is 529 kB, over the 500 kB advice |
+| Frontend tests | Passed, 158 of 158 (they use a fake backend) |
+| Frontend build | OK. Warning: the main file is 532 kB, over the 500 kB advice |
 | Start AI service | OK, with a Gemini key. Google's replies name the model `gemini-3.5-flash-lite` |
 | AI reading of 5 made-up bills, in Edge | **246 of 246 printed values correct**, and nothing invented for the 27 values that are not on the bills. Per field: `ai-service/evaluation/results/gemini-bills.md` |
 | Start backend | OK, connected to Atlas |
@@ -72,9 +75,9 @@ have worked. The block was not bypassed.
 | Separation between businesses | Done | Tested in Edge, plus 9 direct API attempts (read, document, edit, verify, reject, delete, pay, read vendor, edit vendor): all refused with 404 | Nothing |
 | AI Assistant | Done | Tested in Edge with Gemini (3 questions) and with rules | Only a few questions tried |
 | Input validation and error handling | Done | Tested live: clear 400, 401, 403 and 404 answers; 31 February is refused on screen and by the API | Nothing |
-| Tests | Done | All 172 backend, 130 AI service and 153 frontend tests pass on GitHub Actions | Nothing |
+| Tests | Done | 185 backend, 135 AI service and 158 frontend tests, run by GitHub Actions on every push | Nothing |
 | Documents | Done | README and `docs/` updated on 28 December. `PROGRESS.md` and `docs/DEVELOPMENT_LOG.md` are kept as history | Nothing |
-| Deployment | Not started | Only settings files exist: `render.yaml`, `vercel.json`, `ci.yml` | Nothing is deployed. Automatic checks run on GitHub and pass |
+| Deployment | Live | Checked 29 December: the sign-in page and page refreshes work on Vercel, the backend reports its database connected, the AI service has a Gemini key and refuses requests without the internal key | Uploads and stored documents (Cloudinary), email and the daily reminder job are not checked on the live site |
 
 Not tested with real services: email, Cloudinary and Atlas vector search need accounts.
 
@@ -136,7 +139,7 @@ limit was reached.
 
 ## Problems still open
 
-1. The 127 database tests cannot run on this computer. They run on GitHub.
+1. The 136 database tests cannot run on this computer. They run on GitHub.
 2. **Privacy:** on Gemini's free plan, Google may use uploaded bills to improve its products. Do not upload real bills
    on the free plan.
 3. The platform admin has no usable screen.
@@ -145,7 +148,7 @@ limit was reached.
 5. Without email, nobody can reset a forgotten password.
 6. If sending an invite email fails, the new team member is created but the owner sees an error and no link (from reading
    the code, not run).
-7. Assistant questions do not count towards the daily AI reading limits.
+7. Assistant questions do not count towards the daily AI reading limits (demo visitors have their own daily limit).
 
 ## Pending tasks, in order
 
@@ -160,7 +163,7 @@ limit was reached.
 ### Later
 6. Add-vendor form and admin screens.
 7. GSTR-style reports for purchases, if wanted.
-8. Deploy, then test email and file storage.
+8. Test email and file storage on the live site.
 
 ## Secrets check
 

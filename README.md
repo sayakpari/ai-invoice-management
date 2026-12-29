@@ -1,13 +1,16 @@
-# AI Invoice Intelligence & Management Platform
+# AI Invoice Management
+
+**Live app:** https://ai-invoice-management-six.vercel.app
 
 A portfolio project for Indian small businesses: upload supplier invoices (PDF / JPG / PNG), let AI read them,
 check the GST arithmetic, review and verify, track payments and due dates, see GST by month, export to Excel,
 and ask questions such as *"How much do I owe Fictional Paper Supplies?"*, answered with exact figures from the
 database.
 
-> **Status (2026-12-28):** all screens are built and tested, and the app has been run in a real browser with MongoDB
+> **Status (2026-12-29):** all screens are built and tested, and the app has been run in a real browser with MongoDB
 > Atlas and Gemini reading 5 made-up bills. Tesseract OCR, Atlas Vector Search, Cloudinary and SMTP are implemented but
-> **not verified against the real services**, and nothing is deployed. See [STATUS.md](STATUS.md) and
+> **not verified against the real services**. It is deployed on Vercel and Render; what was checked there is listed under
+> [Deployment](#deployment). See [STATUS.md](STATUS.md) and
 > [Limitations](#limitations).
 
 ## Contents
@@ -113,6 +116,11 @@ npm run seed:demo            # local MongoDB; for Atlas: npm run seed:demo -- --
                              # add --reset after the -- to replace an earlier demo
 Remove-Item Env:DEMO_PASSWORD
 ```
+**On a remote database** (`--allow-remote`) `DEMO_PASSWORD` is only for `accountant@demo.invalid`, because **Try the demo** on the
+sign-in page publishes it (`frontend/src/config/demo.js`). Choose one you use nowhere else. The two demo owners get
+`DEMO_OWNER_PASSWORD`, or a random password if it is not set. Demo accounts cannot change their password, profile, business
+settings or team, and all demo visitors together get 5 document reads and 40 assistant questions a day.
+
 Start the AI service first: every demo invoice goes through the real GST validation rules (the seed prints
 "GST validation: 13 passed"). If the AI service is not running, the seed still works but warns how many invoices
 could not be checked; start it and run again with `-- --reset`.
@@ -142,9 +150,9 @@ key; Gemini with one).
 
 ## Testing and lint
 ```powershell
-cd backend;    npm run lint; npm test; npm run docs:check   # 172 tests; OpenAPI vs routes
-cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 130 tests ("python -m pytest": pytest.exe may be blocked on Windows)
-cd frontend;   npm run lint; npm test; npm run build        # 153 tests (Vitest + Testing Library)
+cd backend;    npm run lint; npm test; npm run docs:check   # 185 tests; OpenAPI vs routes
+cd ai-service; uv run ruff check .; uv run python -m pytest -q   # 135 tests ("python -m pytest": pytest.exe may be blocked on Windows)
+cd frontend;   npm run lint; npm test; npm run build        # 158 tests (Vitest + Testing Library)
 ```
 Real backend ↔ AI service check (both running with the same key): `cd backend; npm run test:integration`.
 Extraction accuracy: `cd ai-service; uv run python -m evaluation.run_eval --engine gemini` (needs a key) or
@@ -152,20 +160,20 @@ Extraction accuracy: `cd ai-service; uv run python -m evaluation.run_eval --engi
 GitHub Actions (`.github/workflows/ci.yml`) runs lint, tests and build for all three parts on every push.
 
 ## Deployment
-Config is written but **nothing has been deployed or verified**: `render.yaml` (backend and AI service on the Render
-free plan) and `frontend/vercel.json` (the frontend on Vercel). Production uses MongoDB Atlas and Cloudinary private
+**Live:** https://ai-invoice-management-six.vercel.app (frontend on Vercel, `frontend/vercel.json`; backend and AI service on the Render free
+plan, `render.yaml`). Checked on 29 December 2026: the sign-in page loads, the backend reports its database connected, the
+AI service is up with a Gemini key and refuses requests without the internal key. Production uses MongoDB Atlas and Cloudinary private
 storage; the backend refuses to start with local file storage in production. Step by step:
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 - **Refreshing any page works:** `vercel.json` sends every path that is not a real file to `index.html`, so
-  `/invoices/<id>` or `/settings` reload instead of giving a 404 (checked locally on the production build; on Vercel
-  itself: Not verified).
+  `/invoices/<id>` or `/settings` reload instead of giving a 404 (checked on Vercel).
 - **Sleeping server:** the free Render plan stops the backend when idle; the first request then takes up to a minute.
   The app shows "The server is waking up…" on any screen when a request is slow or the host answers 502/503/504, and
   retries safe (GET) requests for up to 90 seconds. Saves, payments and uploads are never retried automatically.
 
 ## Limitations
-- **Not verified:** no deployment exists.
+- **Not verified on the live site:** uploads and stored documents (Cloudinary), and the daily reminder job.
 - **Not verified against real services:** Tesseract OCR, Atlas Vector Search,
   Cloudinary and SMTP email. The code paths are tested with fakes only. Gemini in the assistant was checked with three
   questions on demo data.

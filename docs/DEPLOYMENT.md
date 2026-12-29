@@ -1,7 +1,7 @@
 # Deployment
 
-> **Status: config written, nothing deployed or verified.** `render.yaml` (backend + AI service) and
-> `frontend/vercel.json` follow this guide. Each step must be verified when it is first carried out. Hosting providers
+> **Status: live at https://ai-invoice-management-six.vercel.app** since December 2026. Steps marked "not verified" below are still unchecked. `render.yaml` (backend + AI service) and
+> `frontend/vercel.json` follow this guide. Hosting providers
 > change their free tiers, limits and prices; check current terms before creating anything, and do not enable a
 > paid plan without deciding to.
 
@@ -73,9 +73,10 @@ STORAGE_DRIVER=cloudinary
 CLOUDINARY_CLOUD_NAME=...   CLOUDINARY_API_KEY=...   CLOUDINARY_API_SECRET=...
 VECTOR_SEARCH_MODE=local     # switch to atlas after creating the index
 AI_READS_PER_USER_PER_MINUTE=10   AI_READS_PER_BUSINESS_PER_DAY=50   AI_READS_PER_DAY_TOTAL=20   # see section 3b
+AI_READS_DEMO_PER_DAY=5   AI_CHATS_DEMO_PER_DAY=40   # shared by all demo visitors; these are also the defaults
 AI_WAKE_TIMEOUT_MS=90000     # how long to wait for a sleeping AI service
 # Optional email, see section 3a. Free plan: 2525 (not verified). Paid plan: 587.
-SMTP_HOST=... SMTP_PORT=2525 SMTP_USER=... SMTP_PASS=... EMAIL_FROM="AI Invoice Intelligence <no-reply@your-domain>"
+SMTP_HOST=... SMTP_PORT=2525 SMTP_USER=... SMTP_PASS=... EMAIL_FROM="AI Invoice Management <no-reply@your-domain>"
 ENABLE_SCHEDULER=true
 ```
 `docs/openapi.yaml` must be present in the deployed tree for `/api/docs` (the Render root directory `backend`

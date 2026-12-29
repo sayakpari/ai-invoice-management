@@ -3,10 +3,12 @@
  * Limits on AI document reading (upload and reprocess), because every read may cost money or quota.
  * The counters live in MongoDB, so a restart or a second API instance does not reset them.
  * Days are calendar days in India. A limit of 0 turns AI reading off.
+ * Demo accounts share one smaller daily limit, for document reading and for assistant questions.
  */
 const { AiUsage } = require('../models');
 const env = require('../config/env');
 const { todayIST } = require('../utils/dates');
+const { isDemoEmail } = require('../utils/demo');
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -26,9 +28,11 @@ async function take(key, limit, expiresAt) {
   }
 }
 
+const dayKey = (now) => todayIST(now).toISOString().slice(0, 10);
+
 /** Reserve one AI read. Returns null when allowed, or the message to show when a limit is reached. */
 async function reserve(user, now = new Date()) {
-  const day = todayIST(now).toISOString().slice(0, 10);
+  const day = dayKey(now);
   const nextDays = new Date(now.getTime() + 2 * DAY);
   const windows = [
     {
@@ -44,6 +48,12 @@ async function reserve(user, now = new Date()) {
       message: 'AI reading limit reached: the app has used all its AI reading for today. Try again tomorrow.',
     },
   ];
+  if (isDemoEmail(user.email)) {
+    windows.unshift({
+      key: `demo:${day}`, limit: env.AI_READS_DEMO_PER_DAY, expiresAt: nextDays,
+      message: `Demo limit reached: ${env.AI_READS_DEMO_PER_DAY} documents a day for all demo visitors together. Try again tomorrow.`,
+    });
+  }
   const taken = [];
   for (const w of windows) {
     if (!(await take(w.key, w.limit, w.expiresAt))) {
@@ -56,4 +66,11 @@ async function reserve(user, now = new Date()) {
   return null;
 }
 
-module.exports = { reserve };
+/** Reserve one assistant question. Only demo accounts have a daily limit; everyone has the per-minute limit in the route. */
+async function reserveChat(user, now = new Date()) {
+  if (!isDemoEmail(user.email)) return null;
+  const allowed = await take(`demo-chat:${dayKey(now)}`, env.AI_CHATS_DEMO_PER_DAY, new Date(now.getTime() + 2 * DAY));
+  return allowed ? null : `Demo limit reached: ${env.AI_CHATS_DEMO_PER_DAY} questions a day for all demo visitors together. Try again tomorrow.`;
+}
+
+module.exports = { reserve, reserveChat };

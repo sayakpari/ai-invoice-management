@@ -19,6 +19,7 @@ const { Conversation, ChatMessage, Invoice, Payment, Vendor } = require('../mode
 const AppError = require('../utils/AppError');
 const aiClient = require('./aiClient');
 const ragService = require('./ragService');
+const aiLimits = require('./aiLimitService');
 const vendorService = require('./vendorService');
 const analytics = require('./analyticsService');
 const { todayIST, addDays, parseDateOnly, isRealDate, toDateOnlyString } = require('../utils/dates');
@@ -303,6 +304,8 @@ function serializeMessage(m) {
 async function chat(user, { conversationId, message }) {
   const started = Date.now();
   const today = todayIST();
+  const limitMessage = await aiLimits.reserveChat(user);
+  if (limitMessage) throw new AppError(429, 'AI_LIMIT_REACHED', limitMessage);
   let conversation;
   if (conversationId) {
     if (!mongoose.isValidObjectId(conversationId)) throw AppError.notFound('Conversation not found');

@@ -37,10 +37,10 @@ cd backend; $env:AI_SERVICE_KEY='<k>'; npm run test:integration
 
 | Suite | Result |
 |---|---|
-| Backend (`node:test`) | 172 tests: 45 need no database, 127 do; ESLint 0 errors |
-| AI service (pytest) | **130 / 130 passed**; none can call Gemini; ruff: all checks passed |
+| Backend (`node:test`) | 185 tests: 49 need no database, 136 do; ESLint 0 errors |
+| AI service (pytest) | **135 / 135 passed**; none can call Gemini; ruff: all checks passed |
 | Integration (backend ↔ ai-service, no LLM key) | **19 / 19 checks passed** (2026-12-24) |
-| Frontend (Vitest + React Testing Library) | **153 / 153 passed**; production build OK; ESLint 0 errors, 15 warnings |
+| Frontend (Vitest + React Testing Library) | **158 / 158 passed**; production build OK; ESLint 0 errors, 15 warnings |
 | OpenAPI consistency (`docs:check`) | **52 / 52 operations match**, 287 `$ref`s resolved |
 | Real-browser end-to-end (2026-12-24, production build) | **18 / 18 checks passed**, see below |
 
@@ -73,6 +73,7 @@ Gemini (bills and the assistant) and GitHub Actions were verified on 2026-12-28:
 - `chat.test.js` — exact DB figures, business-scoped facts passed to the answer step, unknown vendor, malicious plan fields stripped, keyword retrieval scoped by business, conversation history, template fallback, RAG chunking and local cosine retrieval.
 - `recovery.test.js` (12) — interrupted processing: stale `processing` retryable (with or without a start time), fresh one 409 with no AI call, recovery marks only stale `processing`/`uploaded` invoices failed and notifies the right business, cross-business retry 404, idempotent re-runs, verified/rejected/review/failed invoices untouched however old, concurrent retries run one extraction, late results and late failures from abandoned workers discarded (with and without a recovery run in between), stuck invoice deletable after recovery, scheduler includes recovery. Each fence was mutation-tested: removing it makes a test fail.
 - `aiClient.test.js` (7, no database) — waits for a sleeping AI service, gives up in time, never repeats a document read.
+- `demo.test.js` (11) — shared demo accounts: blocked changes, daily limits, sign-out, separate owner password, seeding touches only demo data.
 - `aiLimits.test.js` (8) — AI reading limits: each scope, manual entry afterwards, 20 parallel requests, renewal at midnight IST.
 - `gstConfirm.test.js` (8) — GST check re-run on verify, confirmation when it cannot run, confirmation and log entry for edits that break a verified invoice, payment made during the wait.
 - `unit.test.js` — paise parsing/formatting, GSTIN checksum, fuzzy matching, IST dates, data sanitisation, magic bytes, key stripping.

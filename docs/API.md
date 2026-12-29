@@ -48,9 +48,12 @@ This page explains the conventions and workflows; field-level schemas are in the
 | One user | 10 a minute | `AI_READS_PER_USER_PER_MINUTE` |
 | One business | 50 a day | `AI_READS_PER_BUSINESS_PER_DAY` |
 | Whole app | 200 a day | `AI_READS_PER_DAY_TOTAL` |
+| All demo accounts together | 5 a day | `AI_READS_DEMO_PER_DAY` |
 
 Over a limit, an upload is still stored (201, `status: failed`, reason in `processingError`) and can be entered by hand;
 a reprocess answers 429 `AI_LIMIT_REACHED`. Days follow Indian time; 0 turns AI reading off.
+For demo accounts (`@demo.invalid`) an upload over a limit is refused with 429 and not stored, and assistant questions are limited to 40 a day
+(`AI_CHATS_DEMO_PER_DAY`). Changing their password, profile, business or team answers 403 `DEMO_ACCOUNT`.
 
 ## Endpoints and permissions
 Permission names come from `backend/src/middleware/permissions.js` (full matrix in `SECURITY.md`).

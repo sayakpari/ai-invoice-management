@@ -28,6 +28,7 @@ const { todayIST, parseDateOnly } = require('../utils/dates');
 const { escapeRegex } = require('../utils/fuzzy');
 const { formatINR } = require('../utils/money');
 const env = require('../config/env');
+const { isDemoEmail } = require('../utils/demo');
 
 // Background work runs in-process (fire-and-forget). Tests flip this to await it deterministically.
 const runtime = { inline: false };
@@ -143,6 +144,8 @@ function background(fn, label) {
 async function upload(user, file, ctx) {
   // Over a limit the file is still stored: the user can type the details in, or have it read later.
   const limitMessage = await aiLimits.reserve(user);
+  // Demo visitors: refuse instead, so strangers cannot fill the file storage either.
+  if (limitMessage && isDemoEmail(user.email)) throw new AppError(429, 'AI_LIMIT_REACHED', limitMessage);
   const sha256 = storage.sha256(file.buffer);
   const stored = await storage.save(file.buffer, { businessId: user.businessId.toString(), mimeType: file.detectedMime });
   let invoice;
